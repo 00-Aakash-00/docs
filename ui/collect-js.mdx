@@ -1,0 +1,106 @@
+---
+title: "Collect.js Hosted Fields: Secure PCI-Safe Payment Inputs"
+sidebarTitle: "Collect.js"
+description: "Collect.js injects iframe-based card and ACH fields so payment details are tokenized by Kicbac without raw data ever reaching your server or code."
+---
+
+Collect.js is Kicbac's hosted-fields engine. Instead of rendering plain `<input>` elements that your JavaScript can read, it injects secure `<iframe>` elements served directly from Kicbac's PCI-compliant infrastructure. When the user completes their payment details and submits the form, Collect.js exchanges those details for a `payment_token` — a single-use reference you send to your server. Raw card or bank account numbers never pass through your code, your network, or your server logs.
+
+## How Collect.js works
+
+Kicbac's `@kicbac/js` and `@kicbac/react` packages wrap Collect.js so you rarely need to configure it by hand. Understanding the underlying model helps you build robust integrations and troubleshoot edge cases.
+
+<Steps>
+  <Step title="Inject hosted field iframes">
+    Collect.js replaces each container element you designate with a sandboxed `<iframe>`. The iframe's origin is `kicbac.com`, so your JavaScript cannot access its contents.
+  </Step>
+  <Step title="Capture payment details">
+    The user types directly into the iframe. Keystrokes are never dispatched to your page's event loop.
+  </Step>
+  <Step title="Tokenize on submit">
+    When you call `session.tokenize()`, Collect.js sends the captured data over TLS to Kicbac's vault and returns a `payment_token` string to your callback.
+  </Step>
+  <Step title="Charge from your server">
+    Send the `payment_token` to your server endpoint and use the Kicbac server-side API to complete the charge. The token is single-use and expires after 24 hours.
+  </Step>
+</Steps>
+
+## Supported fields
+
+Use the following field names when configuring a `createFieldSession` call.
+
+| Field | Type | Description |
+|---|---|---|
+| `ccnumber` | Card | The card number (PAN) |
+| `ccexp` | Card | Card expiration date (MM / YY) |
+| `cvv` | Card | Card security code (CVV / CVC) |
+| `checkname` | ACH | Account holder's full name |
+| `checkaccount` | ACH | Bank account number |
+| `checkaba` | ACH | Bank ABA routing number |
+
+## Tokenization session example
+
+The example below shows a complete card tokenization flow using `@kicbac/js`. Mount your container elements in your HTML, then run this script after the DOM is ready.
+
+```ts title="card-tokenization.ts"
+import { loadKicbac } from "@kicbac/js";
+
+// 1. Load Collect.js — returns null outside the browser
+const kicbac = await loadKicbac(import.meta.env.VITE_KICBAC_TOKENIZATION_KEY);
+if (!kicbac) {
+  throw new Error("Collect.js is only available in the browser.");
+}
+
+// 2. Create a session and map fields to container elements
+const session = kicbac.createFieldSession({
+  fields: {
+    ccnumber: { selector: "#cc-number", placeholder: "Card number" },
+    ccexp:    { selector: "#cc-exp",    placeholder: "MM / YY" },
+    cvv:      { selector: "#cc-cvv",    placeholder: "CVV", display: "required" }
+  },
+  onReady: () => {
+    // Iframes are mounted — reveal the form to the user
+    document.querySelector<HTMLElement>("#payment-form")?.style.setProperty("display", "block");
+  },
+  onChange: (_fields, isValid) => {
+    const btn = document.querySelector<HTMLButtonElement>("#pay-btn");
+    if (btn) btn.disabled = !isValid;
+  }
+});
+
+// 3. Tokenize on form submit
+document.querySelector("#payment-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const response = await session.tokenize();
+  // response.token is your single-use payment token
+  await fetch("/api/pay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: response.token, amount: "49.99" })
+  });
+});
+```
+
+<Warning>
+  Collect.js is a **page-wide singleton**. If you need to mount a second field session on the same page — for example, when switching between a card form and an ACH form — call `session.destroy()` first. Starting a new session without destroying the previous one will cause the second session to fail to initialize.
+</Warning>
+
+## Token properties
+
+After `session.tokenize()` resolves, you receive a response object with the following shape.
+
+<ParamField body="token" type="string">
+  A single-use payment token that represents the captured card or ACH details. Pass this to your server to complete a charge via the Kicbac API.
+</ParamField>
+
+<ParamField body="payment_token" type="string">
+  Alias for `token`. Both properties contain the same value for backwards compatibility.
+</ParamField>
+
+<Note>
+  Tokens are **single-use** and expire **24 hours** after they are issued. Attempting to charge an expired or already-used token returns a `token_invalid` error from the Kicbac API.
+</Note>
+
+<Warning>
+  Never create raw `<input>` elements for card numbers, CVV codes, or bank account details outside of Collect.js. Doing so puts you out of PCI scope and exposes your users to risk. All sensitive payment fields must use Collect.js iframes.
+</Warning>

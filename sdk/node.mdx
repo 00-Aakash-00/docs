@@ -1,0 +1,173 @@
+---
+title: "Kicbac Node.js SDK: Transactions, Vault, and Webhooks"
+sidebarTitle: "Node.js"
+description: "Install and use the kicbac Node.js SDK for sales, authorizations, Customer Vault, recurring billing, and verified webhook delivery on any Node runtime."
+---
+
+The `kicbac` package is a typed Node.js client for the Kicbac gateway. It wraps `POST /api/transact.php` and `POST /api/query.php` in promise-based methods, maps `response=1` to a resolved result with `ok: true`, `response=2` to a resolved result with `ok: false`, and throws a typed error for `response=3`.
+
+## Installation
+
+```bash
+npm install kicbac
+# or
+pnpm add kicbac
+```
+
+## Client
+
+Instantiate once and reuse across your application. The constructor reads `KICBAC_SECURITY_KEY` from the environment automatically — do not pass the key in browser-side code.
+
+```ts
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac(); // reads KICBAC_SECURITY_KEY
+```
+
+## Transactions
+
+Use `kicbac.transactions.sale()` to charge a tokenized card. A `payment_token` comes from Collect.js running in the browser and is single-use. Check `result.ok` before treating the charge as successful — declines resolve normally with `ok: false` and do not throw.
+
+```ts
+const result = await kicbac.transactions.sale({
+  amount: "49.99",
+  paymentToken: "00000000-000000-000000-000000000000",
+  orderId: "order_1001",
+});
+
+if (result.ok) {
+  console.log(result.transactionId);
+} else {
+  // response=2 decline — not an exception
+  console.log(result.code, result.message);
+}
+```
+
+### All transaction methods
+
+| Method | Description |
+|---|---|
+| `transactions.sale()` | Capture a payment immediately |
+| `transactions.authorize()` | Place a hold without capturing |
+| `transactions.capture()` | Capture a previously authorized hold |
+| `transactions.void()` | Cancel an unsettled transaction |
+| `transactions.refund()` | Refund a settled transaction |
+| `transactions.update()` | Update metadata on an existing transaction |
+| `transactions.completePartialPayment()` | Collect the remaining balance on a partial-payment transaction |
+
+Each method accepts a `transactionId` (for `capture`, `void`, `refund`, `update`, `completePartialPayment`) and returns the same `{ ok, transactionId, code, message }` shape.
+
+## Customer Vault
+
+The Customer Vault stores payment details server-side so you can charge returning customers without asking for card data again. Create a vault record from a one-time `paymentToken`, then charge the stored record using its `customerVaultId`.
+
+```ts
+// Store a payment method
+const vault = await kicbac.customers.create({
+  paymentToken: "00000000-000000-000000-000000000000",
+  billing: {
+    firstName: "Jane",
+    lastName: "Smith",
+    address1: "123 Main St",
+    city: "Austin",
+    state: "TX",
+    zip: "78701",
+    country: "US",
+    email: "jane@example.com",
+  },
+});
+
+if (!vault.ok) {
+  throw new Error(vault.message);
+}
+
+// Charge the stored customer
+const charge = await kicbac.customers.charge({
+  customerVaultId: vault.customerVaultId!,
+  amount: "9.99",
+  initiatedBy: "merchant",
+  storedCredentialIndicator: "used",
+  initialTransactionId: "9876543210",
+});
+```
+
+`initiatedBy`, `storedCredentialIndicator`, and `initialTransactionId` are required for MIT (merchant-initiated transaction) compliance when charging stored credentials on a recurring or subscription basis.
+
+## Recurring billing
+
+Create a plan that defines a billing cycle, then subscribe a customer vault record to it.
+
+```ts
+const plan = await kicbac.plans.create({
+  planName: "Pro Monthly",
+  planId: "pro-monthly",
+  amount: "29.00",
+  dayFrequency: "30",
+});
+
+const subscription = await kicbac.subscriptions.create({
+  planId: plan.planId!,
+  customerVaultId: vault.customerVaultId!,
+  startDate: "20250801",
+});
+```
+
+## Error handling
+
+The SDK distinguishes network and gateway failure types so you can handle them differently in your retry and alerting logic.
+
+```ts
+import Kicbac, { GatewayError, TimeoutError } from "kicbac";
+
+const kicbac = new Kicbac();
+
+try {
+  const result = await kicbac.transactions.sale({
+    amount: "49.99",
+    paymentToken: "00000000-000000-000000-000000000000",
+    orderId: "order_1001",
+  });
+
+  if (!result.ok) {
+    // Decline (response=2) — not an exception
+    console.error("Declined:", result.code, result.message);
+  }
+} catch (err) {
+  if (err instanceof TimeoutError) {
+    // Request timed out — charge state is unknown, do NOT retry automatically
+    console.error("Timeout — verify transaction state before retrying");
+  } else if (err instanceof GatewayError) {
+    // response=3 error — gateway or processor rejected the request
+    console.error("Gateway error:", err.message, err.code);
+  } else {
+    throw err;
+  }
+}
+```
+
+`GatewayError` is thrown for `response=3` results (gateway rejection, invalid configuration, rate limit exceeded, etc.). `TimeoutError` is thrown when the HTTP request times out before a response is received — the charge state is unknown, so you must query the transaction before deciding whether to retry.
+
+## Webhooks
+
+Verify incoming webhook payloads before processing them. Pass the raw request body as a `Buffer` or `string`, the `Kicbac-Signature` header value, and your webhook signing key.
+
+```ts
+import { constructEvent } from "kicbac";
+
+// Express example — use express.raw() middleware to preserve raw bytes
+app.post("/webhooks/kicbac", express.raw({ type: "*/*" }), (req, res) => {
+  const event = constructEvent(
+    req.body,
+    req.headers["kicbac-signature"] as string,
+    process.env.KICBAC_WEBHOOK_SIGNING_KEY!,
+  );
+
+  if (event.event_type === "transaction.sale.success") {
+    console.log("Sale:", event.event_id);
+  }
+
+  res.sendStatus(200);
+});
+```
+
+`constructEvent` throws if the signature is invalid or the timestamp is outside the tolerance window.

@@ -1,0 +1,107 @@
+---
+title: "Collect and Charge One-Time Card Payments with Kicbac"
+sidebarTitle: "Accept Payment"
+description: "Tokenize card details in the browser with Kicbac hosted fields, charge the token server-side, and handle all three gateway response codes."
+---
+
+Kicbac splits the payment flow into two distinct phases: a browser-side tokenization step that keeps raw card data out of your servers, and a server-side charge that exchanges the token for a transaction result. The sections below walk you through both phases and explain every possible outcome your backend must handle.
+
+<Warning>
+  Never post raw card fields — `ccnumber`, `ccexp`, or `cvv` — from your own server or custom browser inputs. Always pass the `paymentToken` produced by the Kicbac hosted fields to your server.
+</Warning>
+
+<Steps>
+  <Step title="Collect card details with hosted fields">
+    Render `<KicbacPaymentForm>` inside a `<KicbacProvider>`. The provider mounts Kicbac's PCI-compliant hosted fields into the page and handles tokenization automatically when the customer submits the form. Pass the resulting token to your backend via the `endpoint` prop.
+
+    ```tsx CheckoutForm.tsx
+    "use client";
+
+    import { KicbacPaymentForm, KicbacProvider } from "@kicbac/react";
+    import "@kicbac/react/styles.css";
+
+    export function CheckoutForm() {
+      return (
+        <KicbacProvider tokenizationKey={process.env.NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY}>
+          <KicbacPaymentForm
+            amount="49.99"
+            endpoint="/api/pay"
+            onSuccess={(payment) => console.log(payment.transactionId)}
+            onError={(error) => console.error(error.message)}
+          />
+        </KicbacProvider>
+      );
+    }
+    ```
+
+    <Tip>
+      Set `NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY` (or your framework's equivalent public-env variable) in your environment. This key is safe to expose to the browser — it can only tokenize, not charge.
+    </Tip>
+  </Step>
+
+  <Step title="Charge the token on your server">
+    Your `/api/pay` endpoint receives the token posted by the hosted form. Pass it directly to `kicbac.transactions.sale()`. Check `result.ok` before returning a response to the client — a `false` value means the card was declined.
+
+    <CodeGroup>
+
+    ```ts Node — pay.ts
+    import Kicbac from "kicbac";
+
+    const kicbac = new Kicbac();
+
+    export async function chargeToken(token: string) {
+      const result = await kicbac.transactions.sale({
+        amount: "49.99",
+        paymentToken: token,
+        orderId: "order_1001"
+      });
+
+      if (!result.ok) {
+        return { ok: false, status: 402, message: result.message };
+      }
+
+      return { ok: true, transactionId: result.transactionId };
+    }
+    ```
+
+    ```python Python — pay.py
+    from kicbac import Kicbac
+
+    client = Kicbac()
+
+    def charge_token(token: str) -> dict:
+        result = client.transactions.sale(
+            amount="49.99",
+            payment_token=token,
+            order_id="order_1001",
+        )
+
+        if not result.ok:
+            return {"ok": False, "status": 402, "message": result.message}
+
+        return {"ok": True, "transaction_id": result.transaction_id}
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Handle the three gateway response outcomes">
+    Every call to `transactions.sale()` produces one of three outcomes. Your server must handle all three.
+
+    <CardGroup cols={3}>
+      <Card title="response = 1 — Approved" icon="circle-check">
+        `result.ok` is `true`. Fulfill the order and return a success response to the browser. Store `result.transactionId` for refunds and reconciliation.
+      </Card>
+      <Card title="response = 2 — Declined" icon="circle-xmark">
+        `result.ok` is `false`. The charge was rejected by the issuer. Return a `402` status to the browser with `result.message` so the customer can try a different card.
+      </Card>
+      <Card title="response = 3 — Gateway Error" icon="triangle-exclamation">
+        The SDK throws an exception. Wrap `transactions.sale()` in a `try/catch` block and return a `500` status. Do not retry automatically — log the error and investigate.
+      </Card>
+    </CardGroup>
+
+    <Note>
+      Always persist the gateway `transactionId` for every approved transaction. You will need it to issue refunds and to satisfy stored-credential requirements on future charges.
+    </Note>
+  </Step>
+</Steps>

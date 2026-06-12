@@ -1,0 +1,138 @@
+---
+title: "Kicbac Next.js Quickstart: Hosted Form and Charge Route"
+sidebarTitle: "Next.js"
+description: "Set up a hosted Kicbac payment form and an App Router charge route in one Next.js app using the @kicbac/nextjs package in under five minutes."
+---
+
+The `@kicbac/nextjs` package bundles a hosted payment form and a server-side charge handler into a single integration built for the App Router. The form tokenizes card details in the browser, and the charge route on your server exchanges that token for an approved transaction — your server never handles raw card numbers.
+
+## Prerequisites
+
+- Node 20.19 or newer.
+- `KICBAC_SECURITY_KEY` available in your server environment.
+- `NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY` available in your client environment for Collect.js.
+
+<Steps>
+  <Step title="Install the package">
+
+    Add `@kicbac/nextjs` to your project using your preferred package manager.
+
+    <CodeGroup>
+      ```bash pnpm
+      pnpm add @kicbac/nextjs
+      ```
+
+      ```bash npm
+      npm install @kicbac/nextjs
+      ```
+
+      ```bash yarn
+      yarn add @kicbac/nextjs
+      ```
+    </CodeGroup>
+
+  </Step>
+  <Step title="Create a providers component">
+
+    Create a client component that wraps your app with `KicbacProvider`. Marking this file with `"use client"` keeps the provider out of the server component tree while still making it available to all nested client components.
+
+    ```tsx app/providers.tsx
+    "use client";
+
+    import { KicbacProvider } from "@kicbac/nextjs";
+    import "@kicbac/react/styles.css";
+
+    export function Providers({ children }: { children: React.ReactNode }) {
+      return <KicbacProvider>{children}</KicbacProvider>;
+    }
+    ```
+
+  </Step>
+  <Step title="Wrap your root layout">
+
+    Import `Providers` into your root layout and wrap the `<body>` content so every page has access to the Kicbac context.
+
+    ```tsx app/layout.tsx
+    import { Providers } from "./providers";
+
+    export default function RootLayout({ children }: { children: React.ReactNode }) {
+      return (
+        <html lang="en">
+          <body>
+            <Providers>{children}</Providers>
+          </body>
+        </html>
+      );
+    }
+    ```
+
+  </Step>
+  <Step title="Create the charge route">
+
+    Use `createKicbacRouteHandler` to generate a POST handler that accepts a Collect.js token and executes the charge. Pass `amount` directly for a fixed price, or supply an `amountResolver` function when the total must come from a server-side cart lookup.
+
+    ```ts app/api/kicbac/route.ts
+    import { createKicbacRouteHandler } from "@kicbac/nextjs/server";
+
+    export const { POST } = createKicbacRouteHandler({
+      amount: "49.99"
+    });
+    ```
+
+    <Note>
+      The route ignores any amount submitted by the browser. Use `amountResolver` when the charge amount depends on a server-side cart or pricing lookup.
+    </Note>
+
+  </Step>
+  <Step title="Render the checkout form">
+
+    Add `KicbacPaymentForm` to your checkout page. Pass the `amount` displayed to the user, the `endpoint` you created in the previous step, and callbacks for success and error states.
+
+    ```tsx app/checkout/page.tsx
+    "use client";
+
+    import { KicbacPaymentForm } from "@kicbac/nextjs";
+
+    export default function CheckoutPage() {
+      return (
+        <KicbacPaymentForm
+          amount="49.99"
+          endpoint="/api/kicbac"
+          onSuccess={(payment) => {
+            console.log("approved", payment.transactionId);
+          }}
+          onError={(error) => {
+            console.error(error.message);
+          }}
+        />
+      );
+    }
+    ```
+
+  </Step>
+</Steps>
+
+<Warning>
+  The charge route accepts Collect.js tokens only. It rejects any value that resembles a raw card number, so never pass card details directly to the endpoint.
+</Warning>
+
+## Verify webhooks
+
+Use `kicbacWebhookHandler` from `@kicbac/nextjs/server` to receive and verify signed webhook events. The handler validates the `Webhook-Signature` header before it calls your event callbacks, so you can safely act on the payload without writing your own HMAC verification.
+
+```ts app/api/kicbac-webhook/route.ts
+import { kicbacWebhookHandler } from "@kicbac/nextjs/server";
+
+export const { POST } = kicbacWebhookHandler({
+  "transaction.approved": (event) => {
+    console.log("charge approved", event.transactionId);
+  },
+  "transaction.declined": (event) => {
+    console.log("charge declined", event.responseCode, event.message);
+  },
+});
+```
+
+<Note>
+  Keep the webhook route separate from the charge route. Mount it at a different path so each route handles exactly one responsibility.
+</Note>

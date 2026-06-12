@@ -1,0 +1,89 @@
+---
+title: "Add Kicbac Hosted Payment Fields to Any React Application"
+sidebarTitle: "React"
+description: "Render Kicbac hosted payment fields in any React app, tokenize card data in the browser, and charge the token from your own backend server."
+---
+
+Use `@kicbac/react` when your backend is not Next.js but you still want the hosted payment form. The package renders secure, iframe-isolated card fields that tokenize card details in the browser before anything reaches your server. You point the form at your own endpoint, which receives a token and charges it using the Node SDK or any server-side Kicbac client.
+
+## Prerequisites
+
+- A public tokenization key exposed to the browser — for Vite apps this is typically `VITE_KICBAC_TOKENIZATION_KEY`, but any build tool that surfaces public environment variables works.
+- A server endpoint that accepts `{ token, amount, currency, metadata }` and charges the token using a server-side Kicbac SDK.
+
+<Steps>
+  <Step title="Install the package">
+
+    Add `@kicbac/react` to your project using your preferred package manager.
+
+    <CodeGroup>
+      ```bash pnpm
+      pnpm add @kicbac/react
+      ```
+
+      ```bash npm
+      npm install @kicbac/react
+      ```
+
+      ```bash yarn
+      yarn add @kicbac/react
+      ```
+    </CodeGroup>
+
+  </Step>
+  <Step title="Wrap your app with KicbacProvider">
+
+    Wrap your component tree with `KicbacProvider`, passing your public tokenization key. Then render `KicbacPaymentForm` anywhere inside that tree. Import the stylesheet alongside the provider to apply the default hosted field styles.
+
+    ```tsx src/App.tsx
+    import { KicbacPaymentForm, KicbacProvider } from "@kicbac/react";
+    import "@kicbac/react/styles.css";
+
+    export function App() {
+      return (
+        <KicbacProvider tokenizationKey={import.meta.env.VITE_KICBAC_TOKENIZATION_KEY}>
+          <KicbacPaymentForm
+            amount="49.99"
+            endpoint="/api/pay"
+            onSuccess={(payment) => console.log(payment.transactionId)}
+            onError={(error) => console.error(error.message)}
+          />
+        </KicbacProvider>
+      );
+    }
+    ```
+
+    <Tip>
+      You can render `KicbacPaymentForm` deep in your component tree — it doesn't need to be a direct child of `KicbacProvider` as long as the provider is an ancestor.
+    </Tip>
+
+  </Step>
+  <Step title="Handle the token on your server">
+
+    When the form submits, Kicbac POSTs the tokenized payment data to the `endpoint` you specified. Receive that token in your server handler and pass it to `kicbac.transactions.sale` to execute the charge.
+
+    ```ts server/pay.ts
+    import Kicbac from "kicbac";
+
+    const kicbac = new Kicbac();
+
+    export async function charge(body: { token: string }) {
+      const result = await kicbac.transactions.sale({
+        amount: "49.99",
+        paymentToken: body.token
+      });
+
+      if (!result.ok) {
+        return { status: 402, body: { ok: false, message: result.message } };
+      }
+
+      return { status: 200, body: { ok: true, transactionId: result.transactionId } };
+    }
+    ```
+
+    <Note>
+      Always set the charge amount on your server rather than trusting the value from the client request. Authorize the amount your backend calculated, not anything the browser sends.
+    </Note>
+
+  </Step>
+</Steps>

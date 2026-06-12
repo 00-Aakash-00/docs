@@ -1,0 +1,136 @@
+---
+title: "ACU Cards Updated: acu.summary.automaticallyupdated"
+sidebarTitle: "ACU Updated"
+description: "Fired when Automatic Card Updater successfully refreshes card details in your vault. Use this event to confirm updates and log which cards were changed."
+---
+
+Kicbac sends the `acu.summary.automaticallyupdated` event after the Automatic Card Updater (ACU) service runs and successfully refreshes card numbers or expiration dates in your Customer Vault. ACU works with card networks to proactively update stored card credentials before they expire or change — reducing declined recurring charges without requiring customer action. This event gives you a full audit log of every card that was updated, including the masked new card number and expiration, so you can keep your own records in sync and optionally notify customers of the refresh.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+acu.summary.automaticallyupdated
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `acu.summary.automaticallyupdated` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="updated_date" type="string" required>
+      ISO 8601 date (`YYYY-MM-DD`) on which the ACU run was performed.
+    </ResponseField>
+
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="integer" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="cards_checked" type="object" required>
+      Summary of how many cards were checked and updated across each storage context.
+      <Expandable title="cards_checked fields">
+        <ResponseField name="customer_vault" type="object" required>
+          <Expandable title="customer_vault fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of Customer Vault card records submitted to the card networks for updating.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of Customer Vault card records that received an update.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+        <ResponseField name="subscriptions" type="object" required>
+          <Expandable title="subscriptions fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of subscription card records submitted for updating.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of subscription card records that received an update.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="vault_count_updated_cards" type="integer" required>
+      Total count of vault cards automatically updated in this run.
+    </ResponseField>
+
+    <ResponseField name="vault_updated_cards" type="array" required>
+      Array of card records that were automatically updated.
+      <Expandable title="vault_updated_cards item fields">
+        <ResponseField name="customer_vault_id" type="string" required>
+          Kicbac Customer Vault ID of the customer whose card was updated.
+        </ResponseField>
+        <ResponseField name="billing_id" type="string" required>
+          Billing record ID within the Customer Vault that was updated.
+        </ResponseField>
+        <ResponseField name="cc_number" type="string" required>
+          Masked new card number after the update (e.g., `445701******0009`).
+        </ResponseField>
+        <ResponseField name="cc_exp" type="string" required>
+          New card expiration date in `MM/YY` format (e.g., `01/50`).
+        </ResponseField>
+        <ResponseField name="first_name" type="string" required>
+          Cardholder's first name.
+        </ResponseField>
+        <ResponseField name="last_name" type="string" required>
+          Cardholder's last name.
+        </ResponseField>
+        <ResponseField name="email" type="string" required>
+          Cardholder's email address.
+        </ResponseField>
+        <ResponseField name="phone" type="string">
+          Cardholder's phone number.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="acu.summary.automaticallyupdated event"
+{
+  "event_id": "7958c536-88f0-47f4-bb55-54575259a3be",
+  "event_type": "acu.summary.automaticallyupdated",
+  "event_body": {
+    "updated_date": "2022-08-22",
+    "merchant": { "id": 123456, "name": "Test Account" },
+    "cards_checked": {
+      "customer_vault": { "checked": 376, "updated": 4 },
+      "subscriptions": { "checked": 434, "updated": 3 }
+    },
+    "vault_count_updated_cards": 1,
+    "vault_updated_cards": [
+      {
+        "customer_vault_id": "308229500",
+        "billing_id": "1781228768",
+        "cc_number": "445701******0009",
+        "cc_exp": "01/50",
+        "first_name": "Bob",
+        "last_name": "Smith",
+        "email": "bsmith@example.com",
+        "phone": "+14801112222"
+      }
+    ]
+  }
+}
+```

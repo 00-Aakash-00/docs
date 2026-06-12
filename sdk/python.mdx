@@ -1,0 +1,188 @@
+---
+title: "Kicbac Python SDK: Sync and Async Clients, Webhooks"
+sidebarTitle: "Python"
+description: "Install and use the kicbac Python SDK for synchronous and async server integrations, Customer Vault, recurring billing, and webhook signature verification."
+---
+
+The `kicbac` Python package provides both a synchronous client (`Kicbac`) and an asynchronous client (`AsyncKicbac`) for the Kicbac gateway. All methods use Python `snake_case` naming. Declines (`response=2`) return a result object with `ok=False` — they are not exceptions. Gateway errors (`response=3`) raise `APIError` subclasses.
+
+## Installation
+
+```bash
+python -m pip install kicbac
+```
+
+## Sync client
+
+Use `Kicbac()` in standard synchronous applications, Django views, Flask routes, and scripts. The constructor reads `KICBAC_SECURITY_KEY` from the environment.
+
+```python
+from kicbac import Kicbac
+
+client = Kicbac()  # reads KICBAC_SECURITY_KEY
+
+result = client.transactions.sale(
+    amount="49.99",
+    payment_token="00000000-000000-000000-000000000000",
+    order_id="order_1001",
+)
+
+if result.ok:
+    print(result.transaction_id)
+else:
+    # Decline (response=2) — not an exception
+    print(result.response_code, result.message)
+```
+
+## Async client
+
+Use `AsyncKicbac()` as an async context manager in FastAPI, Starlette, or any `asyncio`-based framework.
+
+```python
+from kicbac import AsyncKicbac
+
+async def charge_customer(payment_token: str) -> str:
+    async with AsyncKicbac() as client:
+        result = await client.transactions.sale(
+            amount="49.99",
+            payment_token=payment_token,
+            order_id="order_1001",
+        )
+        if not result.ok:
+            raise ValueError(f"Declined: {result.response_code} {result.message}")
+        return result.transaction_id
+```
+
+## All transaction methods
+
+Every method accepts `snake_case` keyword arguments and returns a result object with `ok`, `transaction_id`, `response_code`, and `message`.
+
+| Method | Description |
+|---|---|
+| `transactions.sale()` | Capture a payment immediately |
+| `transactions.authorize()` | Place a hold without capturing |
+| `transactions.capture(transaction_id=...)` | Capture a previously authorized hold |
+| `transactions.void(transaction_id=...)` | Cancel an unsettled transaction |
+| `transactions.refund(transaction_id=...)` | Refund a settled transaction |
+| `transactions.update(transaction_id=...)` | Update metadata on an existing transaction |
+| `transactions.complete_partial_payment(transaction_id=...)` | Collect the remaining balance |
+
+## Customer Vault
+
+Store a customer's payment method using a one-time `payment_token`, then charge the stored record by its `customer_vault_id`.
+
+```python
+from kicbac import Kicbac
+
+client = Kicbac()
+
+# Store a payment method
+vault = client.customers.create(
+    payment_token="00000000-000000-000000-000000000000",
+    billing={
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "address1": "123 Main St",
+        "city": "Austin",
+        "state": "TX",
+        "zip": "78701",
+        "country": "US",
+        "email": "jane@example.com",
+    },
+)
+
+if not vault.ok:
+    raise RuntimeError(vault.message)
+
+# Charge the stored customer (MIT — merchant-initiated transaction)
+charge = client.customers.charge(
+    customer_vault_id=vault.customer_vault_id,
+    amount="9.99",
+    initiated_by="merchant",
+    stored_credential_indicator="used",
+    initial_transaction_id="9876543210",
+)
+```
+
+`initiated_by`, `stored_credential_indicator`, and `initial_transaction_id` are required for MIT compliance when charging a stored credential outside a customer-initiated session.
+
+## Recurring billing
+
+Create a plan and subscribe a stored customer to it.
+
+```python
+plan = client.plans.create(
+    plan_name="Pro Monthly",
+    plan_id="pro-monthly",
+    amount="29.00",
+    day_frequency="30",
+)
+
+subscription = client.subscriptions.create(
+    plan_id=plan.plan_id,
+    customer_vault_id=vault.customer_vault_id,
+    start_date="20250801",
+)
+```
+
+## Error handling
+
+Declines resolve without raising. Network timeouts and gateway errors raise typed exceptions you can catch and handle separately.
+
+```python
+from kicbac import Kicbac, APIError, APITimeoutError
+
+client = Kicbac()
+
+try:
+    result = client.transactions.sale(
+        amount="49.99",
+        payment_token="00000000-000000-000000-000000000000",
+        order_id="order_1001",
+    )
+    if not result.ok:
+        # Decline (response=2) — not an exception
+        print("Declined:", result.response_code, result.message)
+except APITimeoutError:
+    # Request timed out — charge state is unknown, do NOT retry automatically
+    print("Timeout — verify transaction state before retrying")
+except APIError as e:
+    # response=3 error — gateway or processor rejected the request
+    print("Gateway error:", e.response_code, e.message)
+```
+
+`APITimeoutError` is raised when the HTTP request times out before a response arrives. Because `transact.php` is not idempotent, you must verify the transaction state before deciding whether to retry.
+
+## Webhooks
+
+Verify webhook signatures before processing events. Pass the raw request body as `bytes`, the signature header value, and your signing key.
+
+```python
+from kicbac import construct_event, APIError
+
+# FastAPI example
+from fastapi import FastAPI, Request, HTTPException
+
+app = FastAPI()
+
+@app.post("/webhooks/kicbac")
+async def kicbac_webhook(request: Request):
+    raw_body = await request.body()  # preserve raw bytes
+    signature = request.headers.get("kicbac-signature", "")
+
+    try:
+        event = construct_event(
+            raw_body,
+            signature,
+            signing_key="whsec_...",  # or from environment
+        )
+    except APIError:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+
+    if event.event_type == "transaction.sale.success":
+        print("Sale:", event.event_id)
+
+    return {"ok": True}
+```
+
+`construct_event` raises `APIError` if the signature is invalid or the timestamp is outside the replay-prevention window.

@@ -1,0 +1,126 @@
+---
+title: "@kicbac/js: Card and ACH Tokenization in the Browser"
+sidebarTitle: "JS SDK"
+description: "Use loadKicbac and createFieldSession from @kicbac/js to build card and ACH tokenization flows in any vanilla JS or Vite project without a framework."
+---
+
+The `@kicbac/js` package provides a lightweight, framework-agnostic way to tokenize card and ACH payment details in any browser environment. It wraps Collect.js — Kicbac's iframe-based hosted fields library — so that sensitive payment data is captured directly by Kicbac's servers and a single-use token is returned to your code instead.
+
+## Installation
+
+<CodeGroup>
+  ```bash pnpm
+  pnpm add @kicbac/js
+  ```
+  ```bash npm
+  npm install @kicbac/js
+  ```
+  ```bash yarn
+  yarn add @kicbac/js
+  ```
+</CodeGroup>
+
+## Load Collect.js
+
+Call `loadKicbac` with your public tokenization key at the top of your payment module. The function returns `null` when called in a non-browser environment (for example, during server-side rendering), so always check the return value before proceeding.
+
+```ts title="kicbac.ts"
+import { loadKicbac } from "@kicbac/js";
+
+const kicbac = await loadKicbac(import.meta.env.VITE_KICBAC_TOKENIZATION_KEY);
+if (!kicbac) {
+  throw new Error("Collect.js is only available in the browser.");
+}
+```
+
+<ParamField body="tokenizationKey" type="string" required>
+  Your public Kicbac tokenization key. This is safe to include in client-side code.
+</ParamField>
+
+## Create a card field session
+
+Call `kicbac.createFieldSession` with a `fields` map that points each hosted field to a CSS selector in your page. Provide an `onChange` callback to react to validation state changes, then call `session.tokenize()` when the user submits.
+
+```ts title="card-session.ts"
+const session = kicbac.createFieldSession({
+  fields: {
+    ccnumber: { selector: "#card-number", placeholder: "Card number" },
+    ccexp:    { selector: "#card-expiry", placeholder: "MM / YY" },
+    cvv:      { selector: "#card-cvv",    placeholder: "CVV", display: "required" }
+  },
+  onReady: () => {
+    // All iframes are mounted and ready — safe to show the form
+    document.querySelector("#payment-form")?.removeAttribute("hidden");
+  },
+  onChange: (_fields, isValid) => {
+    document.querySelector("button")?.toggleAttribute("disabled", !isValid);
+  }
+});
+
+// Trigger tokenization when the user submits the form
+const token = await session.tokenize();
+console.log(token.token); // single-use payment token
+```
+
+<ParamField body="fields" type="object" required>
+  A map of field names to field configuration objects. Each object requires a `selector` string pointing to the container element that will host the iframe.
+</ParamField>
+
+<ParamField body="fields[name].selector" type="string" required>
+  A CSS selector for the container element into which Collect.js injects the hosted `<iframe>`.
+</ParamField>
+
+<ParamField body="fields[name].placeholder" type="string">
+  Placeholder text displayed inside the hosted field iframe.
+</ParamField>
+
+<ParamField body="fields[name].display" type='"required" | "optional"'>
+  Controls whether the field is rendered as required. Defaults to `"optional"`.
+</ParamField>
+
+<ParamField body="onReady" type="() => void">
+  Fires once after all hosted field iframes have mounted and are ready to accept input. Use this callback to reveal your payment form or remove a loading indicator.
+</ParamField>
+
+<ParamField body="onChange" type="(fields: FieldState, isValid: boolean) => void">
+  Fires whenever any hosted field value changes. Use `isValid` to enable or disable your submit button.
+</ParamField>
+
+## Create an ACH field session
+
+Replace the card field names with the three ACH field names to collect bank account details under the same tokenization flow.
+
+```ts title="ach-session.ts"
+const achSession = kicbac.createFieldSession({
+  fields: {
+    checkname:    { selector: "#ach-name",    placeholder: "Account holder name" },
+    checkaba:     { selector: "#ach-routing", placeholder: "Routing number" },
+    checkaccount: { selector: "#ach-account", placeholder: "Account number" }
+  },
+  onReady: () => {
+    document.querySelector("#ach-form")?.removeAttribute("hidden");
+  },
+  onChange: (_fields, isValid) => {
+    document.querySelector("button")?.toggleAttribute("disabled", !isValid);
+  }
+});
+
+const achToken = await achSession.tokenize();
+console.log(achToken.token);
+```
+
+<ParamField body="checkname" type="string">
+  The account holder's full name.
+</ParamField>
+
+<ParamField body="checkaba" type="string">
+  The bank's nine-digit ABA routing number.
+</ParamField>
+
+<ParamField body="checkaccount" type="string">
+  The bank account number.
+</ParamField>
+
+<Warning>
+  Collect.js is a **page-wide singleton**. Always call `session.destroy()` before mounting a new field session on the same page, otherwise the second session will fail to initialize.
+</Warning>

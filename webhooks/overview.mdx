@@ -1,0 +1,42 @@
+---
+title: "Kicbac Webhooks Overview: Receive and Verify Events"
+sidebarTitle: "Overview"
+description: "Learn how Kicbac webhook events are delivered, how to verify signatures, and how to route transaction, recurring, and settlement event types."
+---
+
+Kicbac webhooks are HTTPS POST requests sent to your endpoint with a JSON body and a `Webhook-Signature` header. Verify the signature before processing any event — do not trust the payload until the signature check passes.
+
+## Verify first
+
+Always call `constructEvent` (Node/Next.js) or `construct_event` (Python) with the **raw request bytes**, not a parsed object. The signature covers `nonce + "." + rawBody`, where `nonce` is the `t=` value from the `Webhook-Signature` header.
+
+```ts
+import { constructEvent } from "kicbac";
+
+const event = constructEvent(rawBody, signatureHeader, signingKey);
+```
+
+For a complete verification guide including Next.js, Node, and Python examples, see [Webhook signature verification](/guides/webhooks).
+
+## Event categories
+
+<Columns cols={2}>
+  <Card title="Transactions" icon="credit-card" href="/webhooks/transaction-sale-success">
+    Sales and ACH check status changes.
+  </Card>
+  <Card title="Recurring" icon="repeat" href="/webhooks/recurring-subscription-add">
+    Plan and subscription add/update/delete events.
+  </Card>
+  <Card title="Settlement" icon="landmark" href="/webhooks/settlement-batch-complete">
+    Batch completion and failure summaries.
+  </Card>
+  <Card title="Operations" icon="shield-check" href="/webhooks/chargeback-batch-complete">
+    Chargebacks and Automatic Card Updater summaries.
+  </Card>
+</Columns>
+
+## Delivery and deduplication
+
+Return HTTP 200 only after your endpoint has durably accepted the event. Any other response triggers a retry — events are retried up to approximately 20 times over roughly 3 days.
+
+Use the `event_id` field in the payload for deduplication. The same `event_id` will be present on every retry attempt for a given event.

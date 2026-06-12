@@ -1,0 +1,158 @@
+{
+  "projectType": "saas",
+  "projectName": "Kicbac",
+  "projectDescription": "Kicbac is a developer payment platform that wraps the NMI gateway behind tokenized hosted fields, server SDKs, recurring billing, ACH, and signed webhooks — keeping raw card data out of merchant servers.",
+  "theme": "palm",
+  "primaryColor": "#f04ac4",
+  "lightColor": "#f04ac4",
+  "darkColor": "#141442",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "quickstarts/nextjs",
+              "quickstarts/react",
+              "quickstarts/node",
+              "quickstarts/python"
+            ]
+          },
+          {
+            "group": "Payments",
+            "pages": [
+              "guides/accept-a-payment",
+              "guides/save-cards",
+              "guides/subscriptions",
+              "guides/ach"
+            ]
+          },
+          {
+            "group": "Webhooks & Events",
+            "pages": [
+              "guides/webhooks",
+              "webhooks/overview"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "guides/test-mode",
+              "guides/error-handling",
+              "changelog"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api/overview"]
+          },
+          {
+            "group": "Gateway",
+            "pages": [
+              "POST /api/transact.php",
+              "POST /api/query.php"
+            ]
+          },
+          {
+            "group": "Transaction Events",
+            "pages": [
+              "webhooks/transaction-sale-success",
+              "webhooks/transaction-check-status-settle",
+              "webhooks/transaction-check-status-return",
+              "webhooks/transaction-check-status-latereturn"
+            ]
+          },
+          {
+            "group": "Recurring Events",
+            "pages": [
+              "webhooks/recurring-plan-add",
+              "webhooks/recurring-plan-update",
+              "webhooks/recurring-plan-delete",
+              "webhooks/recurring-subscription-add",
+              "webhooks/recurring-subscription-update",
+              "webhooks/recurring-subscription-delete"
+            ]
+          },
+          {
+            "group": "Operations Events",
+            "pages": [
+              "webhooks/settlement-batch-complete",
+              "webhooks/settlement-batch-failure",
+              "webhooks/chargeback-batch-complete",
+              "webhooks/acu-summary-automaticallyupdated",
+              "webhooks/acu-summary-closedaccount",
+              "webhooks/acu-summary-contactcustomer"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDKs",
+        "groups": [
+          {
+            "group": "Server SDKs",
+            "pages": [
+              "sdk/node",
+              "sdk/python",
+              "sdk/nextjs"
+            ]
+          },
+          {
+            "group": "Browser & UI",
+            "pages": [
+              "sdk/react",
+              "sdk/js",
+              "sdk/themes",
+              "ui/collect-js",
+              "ui/react-components",
+              "ui/themes"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Collect.js hosted fields for PCI-compliant card and ACH tokenization",
+    "Server SDKs for Node.js, Python, and Next.js",
+    "React payment components with full form and headless hook variants",
+    "Customer Vault for storing payment methods and running CIT/MIT charges",
+    "Recurring billing with plans and subscriptions",
+    "ACH (bank transfer) support via hosted fields and payment tokens",
+    "Signed webhook delivery with HMAC-SHA256 verification",
+    "Test mode with amount-simulation and fixture tokens",
+    "OpenAPI 3.1 reference for transact.php and query.php gateway endpoints",
+    "Typed decline handling (response=2) distinct from gateway errors (response=3)"
+  ],
+  "publicApiSurface": [
+    "POST /api/transact.php — sales, authorizations, captures, voids, refunds, Customer Vault, recurring billing",
+    "POST /api/query.php — gateway reporting and transaction lookup",
+    "kicbac.transactions.sale({ amount, paymentToken, orderId })",
+    "kicbac.transactions.authorize / capture / void / refund / update",
+    "kicbac.customers.create({ paymentToken, billing })",
+    "kicbac.customers.charge({ customerVaultId, amount, initiatedBy, storedCredentialIndicator, initialTransactionId })",
+    "kicbac.plans.create({ planId, name, amount, payments, monthFrequency, dayOfMonth })",
+    "kicbac.subscriptions.create({ planId, customerVaultId, startDate })",
+    "constructEvent(rawBody, signatureHeader, signingKey)",
+    "loadKicbac(tokenizationKey) — @kicbac/js browser loader",
+    "kicbac.createFieldSession({ fields, onReady, onChange })",
+    "session.tokenize() → { token }",
+    "KicbacProvider + KicbacPaymentForm — @kicbac/react components",
+    "usePaymentForm({ amount, endpoint }) — headless React hook",
+    "createKicbacRouteHandler({ amount | amountResolver }) — @kicbac/nextjs server",
+    "kicbacWebhookHandler(eventMap) — @kicbac/nextjs webhook route helper",
+    "createTheme({ variables }) — @kicbac/themes appearance customization",
+    "GatewayError, TimeoutError — Node SDK typed exceptions",
+    "APIError, APITimeoutError — Python SDK typed exceptions",
+    "AsyncKicbac — Python async client"
+  ]
+}

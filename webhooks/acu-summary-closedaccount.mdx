@@ -1,0 +1,136 @@
+---
+title: "acu.summary.closedaccount: ACU Closed Account Event"
+sidebarTitle: "ACU Closed"
+description: "Fired when Automatic Card Updater identifies cards linked to closed accounts. Use this event to flag affected customers and update stored payment methods."
+---
+
+Kicbac sends the `acu.summary.closedaccount` event after the Automatic Card Updater (ACU) service identifies cards in your Customer Vault that are linked to closed bank or card accounts. Unlike the automatically-updated event, these records cannot be silently refreshed — the underlying account no longer exists. When you receive this event, you should flag the affected customer records in your system, suspend any recurring subscriptions that reference the closed cards, and reach out to customers to collect updated payment information before the next charge date.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+acu.summary.closedaccount
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `acu.summary.closedaccount` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="updated_date" type="string" required>
+      ISO 8601 date (`YYYY-MM-DD`) on which the ACU run was performed.
+    </ResponseField>
+
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="integer" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="cards_checked" type="object" required>
+      Summary of how many cards were checked across each storage context during this ACU run.
+      <Expandable title="cards_checked fields">
+        <ResponseField name="customer_vault" type="object" required>
+          <Expandable title="customer_vault fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of Customer Vault records submitted to the card networks.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of Customer Vault records flagged with a closed account status.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+        <ResponseField name="subscriptions" type="object" required>
+          <Expandable title="subscriptions fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of subscription records submitted for checking.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of subscription records flagged with a closed account status.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="vault_count_updated_closed_account" type="integer" required>
+      Total number of vault records identified as closed accounts in this run.
+    </ResponseField>
+
+    <ResponseField name="vault_updates" type="array" required>
+      Array of vault records that were flagged as closed accounts.
+      <Expandable title="vault_updates item fields">
+        <ResponseField name="customer_vault_id" type="string" required>
+          Kicbac Customer Vault ID of the affected customer.
+        </ResponseField>
+        <ResponseField name="billing_id" type="string" required>
+          Billing record ID within the Customer Vault that was flagged.
+        </ResponseField>
+        <ResponseField name="cc_number" type="string" required>
+          Masked card number associated with the closed account (e.g., `434343******0123`).
+        </ResponseField>
+        <ResponseField name="cc_exp" type="string" required>
+          Card expiration date on file in `MM/YY` format.
+        </ResponseField>
+        <ResponseField name="first_name" type="string" required>
+          Cardholder's first name.
+        </ResponseField>
+        <ResponseField name="last_name" type="string" required>
+          Cardholder's last name.
+        </ResponseField>
+        <ResponseField name="email" type="string" required>
+          Cardholder's email address — use this to contact the customer.
+        </ResponseField>
+        <ResponseField name="phone" type="string">
+          Cardholder's phone number.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="acu.summary.closedaccount event"
+{
+  "event_id": "7bbd4af6-4075-4902-af56-9fc59ab71362",
+  "event_type": "acu.summary.closedaccount",
+  "event_body": {
+    "updated_date": "2022-08-23",
+    "merchant": { "id": 123456, "name": "Test Account" },
+    "cards_checked": {
+      "customer_vault": { "checked": 123, "updated": 1 },
+      "subscriptions": { "checked": 232, "updated": 1 }
+    },
+    "vault_count_updated_closed_account": 1,
+    "vault_updates": [
+      {
+        "customer_vault_id": "281474976710722",
+        "billing_id": "230304034",
+        "cc_number": "434343******0123",
+        "cc_exp": "11/25",
+        "first_name": "Longterm",
+        "last_name": "Client",
+        "email": "sample@customer.com",
+        "phone": "6025551213"
+      }
+    ]
+  }
+}
+```

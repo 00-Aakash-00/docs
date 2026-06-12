@@ -1,0 +1,148 @@
+---
+title: "Subscription Updated: recurring.subscription.update"
+sidebarTitle: "Subscription Updated"
+description: "Fired when a recurring subscription is modified. Use this event to sync subscription state, reflect payment method changes, and adjust scheduled reminders."
+---
+
+Kicbac sends the `recurring.subscription.update` event whenever an existing subscription is modified — for example, when the linked payment method changes, the plan is swapped, or the next charge date is adjusted. This event delivers the full current state of the subscription so you can update your records without an additional API call. Note that when the subscription's payment method is an ACH bank account, the payload includes a `check` object instead of a `card` object.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+recurring.subscription.update
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `recurring.subscription.update` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="features" type="object" required>
+      <Expandable title="features fields">
+        <ResponseField name="is_test_mode" type="boolean" required>
+          `true` when the subscription was updated in test mode.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="subscription_id" type="string" required>
+      Kicbac's unique identifier for the updated subscription.
+    </ResponseField>
+
+    <ResponseField name="subscription_type" type="string" required>
+      Payment method type. `cc` for card subscriptions; `ck` for ACH subscriptions.
+    </ResponseField>
+
+    <ResponseField name="next_charge_date" type="string" required>
+      ISO 8601 date (`YYYY-MM-DD`) of the next scheduled charge after this update.
+    </ResponseField>
+
+    <ResponseField name="completed_payments" type="integer" required>
+      Number of payments successfully completed to date.
+    </ResponseField>
+
+    <ResponseField name="attempted_payments" type="integer" required>
+      Number of payment attempts made to date.
+    </ResponseField>
+
+    <ResponseField name="remaining_payments" type="integer" required>
+      Number of payments remaining in the subscription lifecycle.
+    </ResponseField>
+
+    <ResponseField name="plan" type="object" required>
+      <Expandable title="plan fields">
+        <ResponseField name="id" type="string" required>
+          Kicbac's unique identifier for the associated plan.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Human-readable name of the plan.
+        </ResponseField>
+        <ResponseField name="amount" type="string" required>
+          Billing amount per cycle, as a decimal string.
+        </ResponseField>
+        <ResponseField name="payments" type="integer" required>
+          Total number of payments configured on the plan.
+        </ResponseField>
+        <ResponseField name="month_frequency" type="integer" required>
+          Months between charges.
+        </ResponseField>
+        <ResponseField name="day_of_month" type="integer" required>
+          Day of the month charges are collected (1–31).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="check" type="object">
+      Present when `subscription_type` is `ck`. Contains ACH bank account details.
+      <Expandable title="check fields">
+        <ResponseField name="check_account" type="string" required>
+          Masked bank account number (e.g., `*****1234`).
+        </ResponseField>
+        <ResponseField name="check_aba" type="string" required>
+          Bank routing (ABA) number.
+        </ResponseField>
+        <ResponseField name="check_name" type="string" required>
+          Name on the bank account.
+        </ResponseField>
+        <ResponseField name="sec_code" type="string" required>
+          NACHA Standard Entry Class code (e.g., `WEB`, `PPD`, `CCD`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="recurring.subscription.update event (ACH)"
+{
+  "event_id": "e88bfc27-2d42-46a1-8427-65b4a7f11f16",
+  "event_type": "recurring.subscription.update",
+  "event_body": {
+    "merchant": { "id": "123456", "name": "Test Account" },
+    "features": { "is_test_mode": true },
+    "subscription_id": "12345678",
+    "subscription_type": "ck",
+    "next_charge_date": "2022-02-01",
+    "completed_payments": 0,
+    "attempted_payments": 0,
+    "remaining_payments": 8,
+    "plan": {
+      "id": "1234",
+      "name": "my plan",
+      "amount": "20.00",
+      "payments": 8,
+      "month_frequency": 9,
+      "day_of_month": 10
+    },
+    "check": {
+      "check_account": "*****1234",
+      "check_aba": "100000000",
+      "check_name": "Jessica Jones",
+      "sec_code": "WEB"
+    }
+  }
+}
+```

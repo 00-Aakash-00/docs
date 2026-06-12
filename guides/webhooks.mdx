@@ -1,0 +1,84 @@
+---
+title: "Verifying Kicbac Webhook Signatures: A Complete Guide"
+sidebarTitle: "Webhooks"
+description: "Verify Kicbac webhook signatures in Node, Python, and Next.js. Learn delivery behavior, retry schedules, and safe event deduplication."
+---
+
+Kicbac delivers webhook events as signed HTTPS POST requests. Always verify the `Webhook-Signature` header against the raw request bytes before parsing the payload or mutating any application state.
+
+## Signature format
+
+Every request includes a `Webhook-Signature` header with this shape:
+
+```text
+t=<nonce>,s=<hex_signature>
+```
+
+The signature is computed as:
+
+```
+HMAC-SHA256(signingKey, nonce + "." + rawBody)
+```
+
+The `t=` value is a nonce (not a timestamp). Compute the signature over the **exact raw request bytes** — do not parse the body first.
+
+## Next.js handler
+
+The `@kicbac/nextjs` package exposes `kicbacWebhookHandler`, which reads `request.arrayBuffer()` before verification so the signed bytes are preserved. Pass an event map to route individual event types.
+
+```ts app/api/kicbac/webhook/route.ts
+import { kicbacWebhookHandler } from "@kicbac/nextjs/server";
+
+export const { POST } = kicbacWebhookHandler({
+  "transaction.sale.success": async (event) => {
+    console.log(event.event_id);
+  },
+  "*": async (event) => {
+    console.log("verified", event.event_type);
+  }
+});
+```
+
+## Node verifier
+
+Use `constructEvent(rawBody, signatureHeader, signingKey)` from the `kicbac` package to verify and decode the event in a single call.
+
+```ts webhook.ts
+import { constructEvent } from "kicbac";
+
+export function handle(rawBody: Uint8Array, signature: string) {
+  const event = constructEvent(
+    rawBody,
+    signature,
+    process.env.KICBAC_WEBHOOK_SIGNING_KEY!
+  );
+  return event;
+}
+```
+
+## Python verifier
+
+Use `construct_event(raw_body, signature_header, signing_key=...)` from the `kicbac` package. Pass your signing key via an environment variable rather than a literal string.
+
+```python webhook.py
+import os
+from kicbac import construct_event
+
+
+def handle(raw_body: bytes, signature: str):
+    return construct_event(
+        raw_body,
+        signature,
+        signing_key=os.environ["KICBAC_WEBHOOK_SIGNING_KEY"],
+    )
+```
+
+<Warning>
+  Do not verify a parsed JSON object. Pretty-printing, key reordering, Unicode normalization, or adding or removing a trailing newline changes the signed bytes and will cause verification to fail.
+</Warning>
+
+## Delivery behavior
+
+Kicbac considers an event delivered only when your endpoint responds with HTTP 200. Any other status code — including 2xx codes other than 200 — is treated as a failure and triggers a retry. Events are retried up to approximately 20 times over roughly 3 days using an exponential back-off schedule.
+
+Deduplicate events by the `event_id` field in the payload. The `t=` nonce in the signature header is not suitable for deduplication.

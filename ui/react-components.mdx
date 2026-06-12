@@ -1,0 +1,128 @@
+---
+title: "Kicbac React Components: Payment Forms and Hosted Fields"
+sidebarTitle: "React Components"
+description: "Use KicbacProvider, KicbacPaymentForm, and the usePaymentForm headless hook to add tokenized card payments to any React application."
+---
+
+The `@kicbac/react` package ships three building blocks you can combine to fit any checkout design: `KicbacProvider` manages the Collect.js lifecycle, `KicbacPaymentForm` renders a complete, styled payment form in a single line, and `usePaymentForm` gives you the raw field bindings so you can build a fully custom layout without leaving the security of hosted fields.
+
+## Full payment form
+
+Drop `KicbacProvider` at the top of your component tree and place `KicbacPaymentForm` wherever your checkout UI lives. The form renders hosted card fields, handles validation, tokenizes the card, and posts the result to your endpoint — all out of the box.
+
+```tsx title="Checkout.tsx"
+import { KicbacPaymentForm, KicbacProvider } from "@kicbac/react";
+import "@kicbac/react/styles.css";
+
+export function Checkout() {
+  return (
+    <KicbacProvider tokenizationKey={process.env.NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY}>
+      <KicbacPaymentForm
+        amount="49.99"
+        endpoint="/api/pay"
+        collectCvv
+        buttonLabel="Pay securely"
+        onSuccess={(payment) => console.log(payment.transactionId)}
+        onError={(error) => console.error(error.message)}
+      />
+    </KicbacProvider>
+  );
+}
+```
+
+### KicbacProvider props
+
+<ParamField body="tokenizationKey" type="string" required>
+  Your public Kicbac tokenization key. Kicbac uses this to authenticate the Collect.js session. Safe to include in client-side code.
+</ParamField>
+
+<ParamField body="appearance" type="AppearanceObject">
+  An optional appearance object created by `createTheme` from `@kicbac/themes`. Controls colors, fonts, and border radii across all hosted fields.
+</ParamField>
+
+### KicbacPaymentForm props
+
+<ParamField body="amount" type="string" required>
+  The charge amount as a decimal string, e.g. `"49.99"`.
+</ParamField>
+
+<ParamField body="endpoint" type="string" required>
+  The URL of your server route that receives the payment token and completes the charge.
+</ParamField>
+
+<ParamField body="collectCvv" type="boolean">
+  When `true`, the form renders the CVV field and marks it as required. Defaults to `false`.
+</ParamField>
+
+<ParamField body="buttonLabel" type="string">
+  The text displayed on the submit button. Defaults to `"Pay"`.
+</ParamField>
+
+<ParamField body="onSuccess" type="(payment: PaymentResult) => void">
+  Called after the charge completes successfully. Receives a `PaymentResult` object that includes `transactionId`.
+</ParamField>
+
+<ParamField body="onError" type="(error: Error) => void">
+  Called when tokenization or the server endpoint returns an error. Receives a standard `Error` object with a `message` property.
+</ParamField>
+
+## Headless hook
+
+Use `usePaymentForm` when you need complete control over markup — for example, when integrating into an existing multi-step form or a design system with strict component constraints. The hook returns field-binding helpers and form state so you can wire up any container elements you want.
+
+```tsx title="HeadlessCheckout.tsx"
+import { KicbacProvider, usePaymentForm } from "@kicbac/react";
+import "@kicbac/react/styles.css";
+
+function HeadlessFields() {
+  const form = usePaymentForm({ amount: "49.99", endpoint: "/api/pay" });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.submit();
+      }}
+    >
+      <label>Card number</label>
+      <div {...form.getFieldProps("ccnumber", { placeholder: "Card number" })} />
+
+      <label>Expiration</label>
+      <div {...form.getFieldProps("ccexp", { placeholder: "MM / YY" })} />
+
+      <label>CVV</label>
+      <div {...form.getFieldProps("cvv", { placeholder: "CVV" })} />
+
+      <button type="submit" disabled={!form.isValid}>
+        Pay
+      </button>
+    </form>
+  );
+}
+
+export function HeadlessCheckout() {
+  return (
+    <KicbacProvider tokenizationKey={process.env.NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY}>
+      <HeadlessFields />
+    </KicbacProvider>
+  );
+}
+```
+
+### usePaymentForm return values
+
+<ParamField body="getFieldProps(field, options?)" type="function">
+  Returns an attribute object you spread onto a `<div>` to designate it as the container for the named hosted field. The `options` argument accepts a `placeholder` string.
+</ParamField>
+
+<ParamField body="isValid" type="boolean">
+  `true` when every mounted field contains a complete, valid value. Bind this to your submit button's `disabled` prop.
+</ParamField>
+
+<ParamField body="submit()" type="() => Promise<void>">
+  Triggers tokenization and posts the resulting token to your `endpoint`. Resolves when the server responds with success and rejects on any error.
+</ParamField>
+
+<Note>
+  Even in headless mode, `getFieldProps` mounts Collect.js **iframes** rather than plain `<input>` elements. Raw card values are never accessible to your JavaScript — the hosted field architecture applies regardless of which rendering path you choose.
+</Note>

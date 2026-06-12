@@ -1,0 +1,104 @@
+---
+title: "@kicbac/themes: Shared Appearance Tokens for Kicbac UI"
+sidebarTitle: "Themes SDK"
+description: "Use createTheme and defaultTheme from @kicbac/themes to build a consistent appearance object and share it across the React and JS SDKs."
+---
+
+The `@kicbac/themes` package provides a single source of truth for Kicbac's design tokens. Import it once and share the resulting `appearance` object across `@kicbac/react` and `@kicbac/js` so that your hosted fields, payment forms, and custom layouts all look identical without duplicating style values.
+
+## Installation
+
+<CodeGroup>
+  ```bash pnpm
+  pnpm add @kicbac/themes
+  ```
+  ```bash npm
+  npm install @kicbac/themes
+  ```
+  ```bash yarn
+  yarn add @kicbac/themes
+  ```
+</CodeGroup>
+
+## Create a theme
+
+Call `createTheme` with a `variables` object to produce an `appearance` token you can pass to any Kicbac SDK. Override only the variables you need — all others fall back to the Kicbac brand defaults.
+
+```ts title="theme.ts"
+import { createTheme } from "@kicbac/themes";
+
+const appearance = createTheme({
+  variables: {
+    colorPrimary: "#f04ac4",
+    colorText: "#141442",
+    gradientCta: "linear-gradient(280deg, #f8b345 -25%, #f23fe5 34.64%, #ad4ef8 62.57%, #6dacff 109%)"
+  }
+});
+```
+
+<ParamField body="variables.colorPrimary" type="string">
+  The accent color applied to interactive elements such as the submit button and field focus rings. Defaults to `#f04ac4`.
+</ParamField>
+
+<ParamField body="variables.colorText" type="string">
+  The primary text color inside hosted fields and form labels. Defaults to `#141442`.
+</ParamField>
+
+<ParamField body="variables.gradientCta" type="string">
+  A CSS gradient string applied to the payment button background. Defaults to the Kicbac signature pink-to-indigo sweep.
+</ParamField>
+
+## Brand defaults
+
+Kicbac ships with opinionated defaults so your payment UI looks polished without any configuration.
+
+| Token | Default value |
+|---|---|
+| Font family | Inter |
+| `colorText` | `#141442` (deep indigo) |
+| `colorPrimary` | `#f04ac4` (Kicbac pink) |
+| `gradientCta` | Pink → indigo → blue sweep |
+
+## Share across SDKs
+
+Build the appearance object once and pass the same reference to both `@kicbac/react` and `@kicbac/js` to keep card and ACH fields visually consistent throughout your checkout flow.
+
+```ts title="checkout.ts"
+import { createTheme } from "@kicbac/themes";
+import { loadKicbac } from "@kicbac/js";
+
+export const appearance = createTheme({
+  variables: { colorPrimary: "#6dacff" }
+});
+
+// Pass to @kicbac/js
+const kicbac = await loadKicbac(import.meta.env.VITE_KICBAC_TOKENIZATION_KEY);
+```
+
+```tsx title="Checkout.tsx"
+import { KicbacProvider, KicbacPaymentForm } from "@kicbac/react";
+import { appearance } from "./checkout";
+
+export function Checkout() {
+  return (
+    <KicbacProvider
+      tokenizationKey={import.meta.env.VITE_KICBAC_TOKENIZATION_KEY}
+      appearance={appearance}
+    >
+      <KicbacPaymentForm amount="49.99" endpoint="/api/pay" />
+    </KicbacProvider>
+  );
+}
+```
+
+## Inspect defaults with defaultTheme
+
+`defaultTheme` is the pre-built appearance object that Kicbac applies when no `appearance` prop is provided. Import it to inspect exact token values, spread it as a base for partial overrides, or use it as a reference while iterating on your own theme.
+
+```ts title="inspect-defaults.ts"
+import { defaultTheme } from "@kicbac/themes";
+
+// Inspect the built-in token values
+console.log(defaultTheme.variables.colorPrimary); // "#f04ac4"
+console.log(defaultTheme.variables.colorText);    // "#141442"
+```

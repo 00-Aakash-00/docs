@@ -1,0 +1,104 @@
+---
+title: "Settlement Batch Complete: settlement.batch.complete"
+sidebarTitle: "Batch Complete"
+description: "Fired when a settlement batch processes successfully. Use this to reconcile daily revenue and confirm which transaction IDs were funded."
+---
+
+Kicbac sends the `settlement.batch.complete` event when a daily settlement batch successfully closes and all included transactions are funded. This event provides a per-batch breakdown of transaction count, total amount, and a card-type summary — giving you everything you need to reconcile your books, post entries to your ledger, and confirm exactly which transaction IDs were included in the batch without requiring a separate API call.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+settlement.batch.complete
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `settlement.batch.complete` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="batch_id" type="string" required>
+      Kicbac's unique identifier for this settlement batch.
+    </ResponseField>
+
+    <ResponseField name="count" type="integer" required>
+      Total number of transactions included in this batch.
+    </ResponseField>
+
+    <ResponseField name="amount" type="string" required>
+      Total settled amount for this batch, as a decimal string (e.g., `"402.81"`).
+    </ResponseField>
+
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="processor" type="object" required>
+      <Expandable title="processor fields">
+        <ResponseField name="id" type="string" required>
+          Identifier of the payment processor that settled this batch.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Human-readable name of the processor.
+        </ResponseField>
+        <ResponseField name="type" type="string" required>
+          Processor type. `cc` for card processors; `ck` for ACH processors.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="by_card_type" type="object" required>
+      A keyed object where each key is a card network name (e.g., `visa`, `mastercard`) and each value is a summary object.
+      <Expandable title="card type summary fields">
+        <ResponseField name="count" type="integer" required>
+          Number of transactions for this card type in the batch.
+        </ResponseField>
+        <ResponseField name="amount" type="string" required>
+          Total amount settled for this card type, as a decimal string.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="transaction_ids" type="array" required>
+      Array of Kicbac transaction ID strings included in this batch. Use these to update the status of individual transaction records.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="settlement.batch.complete event"
+{
+  "event_id": "11750910-bd03-4f9a-871a-786203df177f",
+  "event_type": "settlement.batch.complete",
+  "event_body": {
+    "batch_id": "12345678",
+    "count": 4,
+    "amount": "402.81",
+    "merchant": { "id": "123456", "name": "Test Account" },
+    "processor": { "id": "ccprocessor", "name": "CC Processor", "type": "cc" },
+    "by_card_type": {
+      "visa": { "count": 4, "amount": "402.81" }
+    },
+    "transaction_ids": ["1234000000", "1234000001", "1234000002", "1234000003"]
+  }
+}
+```

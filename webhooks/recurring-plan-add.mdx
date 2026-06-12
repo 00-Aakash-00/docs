@@ -1,0 +1,98 @@
+---
+title: "recurring.plan.add: New Billing Plan Created Event"
+sidebarTitle: "Plan Added"
+description: "Fired when a new recurring billing plan is created in your account. Use this event to sync plan catalogs and audit plan creation in real time."
+---
+
+Kicbac sends the `recurring.plan.add` event whenever a new recurring billing plan is created — whether via the API, the dashboard, or an automated process. Listening to this event lets you keep an external catalog or CRM in sync with your Kicbac plan library, log plan creation for audit purposes, and trigger any provisioning logic that depends on a plan existing before subscriptions can be attached.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+recurring.plan.add
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `recurring.plan.add` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="features" type="object" required>
+      <Expandable title="features fields">
+        <ResponseField name="is_test_mode" type="boolean" required>
+          `true` when the plan was created in test mode.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="id" type="string" required>
+      Kicbac's unique identifier for the newly created plan.
+    </ResponseField>
+
+    <ResponseField name="name" type="string" required>
+      Human-readable name of the plan as configured in Kicbac.
+    </ResponseField>
+
+    <ResponseField name="amount" type="string" required>
+      Billing amount per cycle, as a decimal string (e.g., `"20.00"`).
+    </ResponseField>
+
+    <ResponseField name="day_frequency" type="integer | null" required>
+      Number of days between charges when the plan uses a daily frequency. `null` when the plan uses monthly frequency instead.
+    </ResponseField>
+
+    <ResponseField name="payments" type="integer" required>
+      Total number of payments scheduled for the plan. `0` indicates an indefinite plan with no end date.
+    </ResponseField>
+
+    <ResponseField name="month_frequency" type="integer" required>
+      Number of months between charges when the plan uses monthly frequency. For example, `1` means monthly and `3` means quarterly.
+    </ResponseField>
+
+    <ResponseField name="day_of_month" type="integer" required>
+      Day of the month on which charges are collected (1–31).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="recurring.plan.add event"
+{
+  "event_id": "e88bfc27-2d42-46a1-8427-65b4a7f11f16",
+  "event_type": "recurring.plan.add",
+  "event_body": {
+    "merchant": { "id": "123456", "name": "Test Account" },
+    "features": { "is_test_mode": true },
+    "id": "1234",
+    "name": "my plan",
+    "amount": "20.00",
+    "day_frequency": null,
+    "payments": 8,
+    "month_frequency": 9,
+    "day_of_month": 10
+  }
+}
+```

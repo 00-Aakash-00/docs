@@ -1,0 +1,60 @@
+---
+title: "Kicbac: Accept Payments Without Touching Card Data"
+sidebarTitle: "Introduction"
+description: "Kicbac provides hosted payment fields, server SDKs, and HMAC-signed webhooks so raw card data never reaches your servers or your application code."
+---
+
+Kicbac is a developer payment platform that lets you accept cards, bank transfers (ACH), and recurring subscriptions without handling raw payment credentials. Your browser renders Kicbac-hosted fields that collect card or ACH details and return a single-use `payment_token`. Your server uses that token — never raw card numbers — to charge customers through the Node, Python, or Next.js SDK.
+
+<Warning>
+  Never collect raw card numbers, CVV, routing numbers, or account numbers in your own inputs. Always use Kicbac hosted fields or Collect.js and pass only `payment_token` to your server.
+</Warning>
+
+<CardGroup cols={2}>
+  <Card title="Next.js Quickstart" icon="rocket" href="/quickstarts/nextjs">
+    Add a hosted checkout form and a charge route to a Next.js App Router app in minutes.
+  </Card>
+  <Card title="Accept a Payment" icon="credit-card" href="/guides/accept-a-payment">
+    Tokenize in the browser, charge on the server, and handle declines correctly.
+  </Card>
+  <Card title="Save Cards" icon="wallet" href="/guides/save-cards">
+    Vault payment methods and run customer- or merchant-initiated follow-up charges.
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
+    Receive and verify signed webhook events for transactions, subscriptions, and settlements.
+  </Card>
+</CardGroup>
+
+## How Kicbac works
+
+<Steps>
+  <Step title="Collect a token in the browser">
+    Render Kicbac hosted fields (via `@kicbac/react`, `@kicbac/js`, or `@kicbac/nextjs`). When the customer submits, the browser exchanges card or ACH details for a single-use `payment_token` — your server never sees raw payment data.
+  </Step>
+  <Step title="Charge the token on your server">
+    Send the token to your server and call `kicbac.transactions.sale()` with your private `KICBAC_SECURITY_KEY`. The SDK returns a typed result: `ok: true` for approvals, `ok: false` for declines.
+  </Step>
+  <Step title="Handle declines as typed results">
+    `response=1` is approved. `response=2` is a typed decline — the SDK returns `ok: false` and never throws. `response=3` is a gateway error that throws a typed exception. Design your UI accordingly.
+  </Step>
+  <Step title="Verify asynchronous events">
+    Kicbac signs every webhook with HMAC-SHA256 over `nonce + "." + rawBody`. Verify the `Webhook-Signature` header before parsing or acting on the payload.
+  </Step>
+</Steps>
+
+## Choose your path
+
+<CardGroup cols={2}>
+  <Card title="Node Quickstart" icon="server" href="/quickstarts/node">
+    Charge tokens and handle webhooks in a plain Node.js server.
+  </Card>
+  <Card title="Python Quickstart" icon="code" href="/quickstarts/python">
+    Sync and async Python client for transactions, vaults, and subscriptions.
+  </Card>
+  <Card title="React Quickstart" icon="layout" href="/quickstarts/react">
+    Drop hosted fields into any React app with a single component.
+  </Card>
+  <Card title="API Reference" icon="square-terminal" href="/api/overview">
+    Explore the gateway endpoints and all webhook event schemas.
+  </Card>
+</CardGroup>

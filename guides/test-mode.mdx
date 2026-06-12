@@ -1,0 +1,64 @@
+---
+title: "Kicbac Test Mode: Cards, Tokens, and Amount Simulations"
+sidebarTitle: "Test Mode"
+description: "Use Kicbac test tokens, card numbers, and amount-driven simulations to exercise approval and decline flows without processing live transactions."
+---
+
+Kicbac provides static test tokens and card numbers that you can use in your sandbox environment to simulate payment flows. Use only the fixtures listed here — never use real card numbers, even expired ones, in tests, examples, or support tickets.
+
+## Collect.js test tokens
+
+These payment tokens are pre-tokenized fixtures for sandbox use. Pass them as the `payment_token` parameter wherever you would use a token returned by Collect.js.
+
+<ResponseField name="card" type="payment_token">
+  `00000000-000000-000000-000000000000`
+</ResponseField>
+
+<ResponseField name="ach" type="payment_token">
+  `11111111-111111-111111-111111111111`
+</ResponseField>
+
+## Amount simulation
+
+In test mode, the transaction outcome is controlled by the charge amount. Any valid test card or token approves or declines based solely on the amount — card brand and issuer are ignored.
+
+| Amount | Result | `response` | `response_code` |
+| --- | --- | --- | --- |
+| `49.99` | Approved | `1` | `100` |
+| `1.00` | Approved | `1` | `100` |
+| `0.99` | Declined | `2` | `200` |
+| `0.05` | Declined | `2` | `200` |
+
+**Rule:** amounts ≥ `1.00` approve; amounts < `1.00` decline.
+
+## Test card numbers
+
+Use these card numbers directly in raw API calls or when building your own tokenization flow. All cards use expiry `10/29` and CVV `999` (Amex uses CVV `9997`).
+
+| Brand | Number | Expiry | CVV |
+| --- | --- | --- | --- |
+| Visa | `4111111111111111` | `10/29` | `999` |
+| Mastercard | `5431111111111111` | `10/29` | `999` |
+| Discover | `6011000991300009` | `10/29` | `999` |
+| Amex | `341111111111111` | `10/29` | `9997` |
+| Diners | `30205252489926` | `10/29` | `999` |
+| JCB | `3541963594572595` | `10/29` | `999` |
+| Maestro | `6799990100000000019` | `10/29` | `999` |
+
+## ACH test account
+
+Use these values to test ACH check transactions in sandbox:
+
+| Field | Value |
+| --- | --- |
+| Routing number | `490000018` |
+| Account number | `24413815` |
+| Account holder name | `Jane Doe` |
+
+## AVS and CVV matching
+
+To trigger an AVS match in test mode, use address line `888` and ZIP `77777`. Use CVV `999` (or `9997` for Amex) to trigger a CVV match.
+
+<Warning>
+  Never use real PANs, routing numbers, or account numbers — even expired or cancelled ones — in test environments, code examples, or support tickets. Use only the fixture values listed on this page.
+</Warning>

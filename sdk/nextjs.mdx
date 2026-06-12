@@ -1,0 +1,85 @@
+---
+title: "Kicbac Next.js SDK: Charge Routes and Webhook Handlers"
+sidebarTitle: "Next.js"
+description: "Install and use @kicbac/nextjs for charge route handlers and verified webhook handlers in Next.js App Router with correct raw-byte preservation."
+---
+
+The `@kicbac/nextjs` package adds two ready-made App Router route handlers: one that accepts a tokenized card and runs a sale, and one that receives and verifies Kicbac webhook deliveries. Both are built on the underlying `kicbac` Node.js SDK and handle the low-level details of raw-byte preservation and signature verification for you.
+
+## Installation
+
+```bash
+npm install @kicbac/nextjs
+# or
+pnpm add @kicbac/nextjs
+```
+
+## Environment variables
+
+| Variable | Scope | Description |
+|---|---|---|
+| `KICBAC_SECURITY_KEY` | Server only | Authenticates gateway API calls — never expose in browser bundles |
+| `NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY` | Browser | Used by Collect.js or the React components to tokenize card data |
+
+The `NEXT_PUBLIC_` prefix makes the tokenization key available to client components. The `KICBAC_SECURITY_KEY` must never have that prefix — Next.js will include any `NEXT_PUBLIC_*` variable in the client bundle.
+
+## Charge route
+
+`createKicbacRouteHandler` creates a `POST` handler that receives a tokenized card submission and runs a sale. It requires exactly one amount strategy: either a fixed `amount` string or an `amountResolver` function.
+
+Use a fixed `amount` for simple, single-price checkouts:
+
+```ts app/api/kicbac/route.ts
+import { createKicbacRouteHandler } from "@kicbac/nextjs/server";
+
+export const { POST } = createKicbacRouteHandler({
+  amount: "49.99",
+});
+```
+
+Use `amountResolver` when the amount depends on cart contents, user session, or any server-side lookup. The function receives the parsed request body and must return the amount as a string.
+
+```ts app/api/kicbac/route.ts
+import { createKicbacRouteHandler } from "@kicbac/nextjs/server";
+
+export const { POST } = createKicbacRouteHandler({
+  amountResolver: async ({ body }) => {
+    const cartId = String(body.metadata?.cartId ?? "");
+    return await lookupCartTotal(cartId);
+  },
+});
+```
+
+You cannot pass both `amount` and `amountResolver` at the same time — the handler will throw a configuration error at startup.
+
+## Webhook route
+
+`kicbacWebhookHandler` creates a `POST` handler that verifies the `Kicbac-Signature` header and dispatches verified events to typed handler functions. The handler reads raw bytes with `arrayBuffer()` before verifying the signature — do not wrap this route in any body-parsing middleware that would alter the raw bytes.
+
+Register specific event types and, optionally, a wildcard `*` handler that receives every event not matched by a more specific key:
+
+```ts app/api/kicbac/webhook/route.ts
+import { kicbacWebhookHandler } from "@kicbac/nextjs/server";
+
+export const { POST } = kicbacWebhookHandler({
+  "transaction.sale.success": async (event) => {
+    console.log("Sale approved:", event.event_id);
+    // fulfil order, send receipt, etc.
+  },
+  "recurring.subscription.add": async (event) => {
+    console.log("New subscription:", event.event_id);
+  },
+  "*": async (event) => {
+    // Catch-all — receives any event type not handled above
+    console.log("Unhandled event:", event.event_type, event.event_id);
+  },
+});
+```
+
+### Raw byte preservation
+
+The webhook handler uses `request.arrayBuffer()` to read the body as raw bytes before computing the HMAC. Any middleware or body parser that re-serializes the body — even to identical JSON — will produce a different byte sequence and cause signature verification to fail. Do not add `bodyParser` or similar middleware to this route.
+
+### Signing key
+
+The handler reads the signing key from the `KICBAC_WEBHOOK_SIGNING_KEY` environment variable by default. You can override it by passing `signingKey` explicitly if you manage multiple endpoints with different keys.

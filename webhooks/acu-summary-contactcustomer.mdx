@@ -1,0 +1,136 @@
+---
+title: "acu.summary.contactcustomer: Contact Customer Event"
+sidebarTitle: "ACU Contact"
+description: "Fired when Automatic Card Updater flags stored cards that need direct customer outreach so you can collect new payment details promptly."
+---
+
+Kicbac sends the `acu.summary.contactcustomer` event when the Automatic Card Updater (ACU) service identifies stored cards that cannot be silently updated and require you to reach out to the cardholder directly. This typically happens when the card network signals that the customer's card has changed in a way that demands manual re-collection — for example, a card reissued due to fraud with a new number that ACU cannot automatically map. When you receive this event, you should contact each affected customer through email, SMS, or your app to collect a new payment method before their next scheduled charge.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+acu.summary.contactcustomer
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `acu.summary.contactcustomer` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="updated_date" type="string" required>
+      ISO 8601 date (`YYYY-MM-DD`) on which the ACU run was performed.
+    </ResponseField>
+
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="integer" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="cards_checked" type="object" required>
+      Summary of how many cards were checked across each storage context during this ACU run.
+      <Expandable title="cards_checked fields">
+        <ResponseField name="customer_vault" type="object" required>
+          <Expandable title="customer_vault fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of Customer Vault records submitted to the card networks.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of Customer Vault records flagged as requiring customer contact.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+        <ResponseField name="subscriptions" type="object" required>
+          <Expandable title="subscriptions fields">
+            <ResponseField name="checked" type="integer" required>
+              Number of subscription records submitted for checking.
+            </ResponseField>
+            <ResponseField name="updated" type="integer" required>
+              Number of subscription records flagged as requiring customer contact.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="vault_count_updated_contact_customer" type="integer" required>
+      Total number of vault records that require customer contact in this run.
+    </ResponseField>
+
+    <ResponseField name="vault_updates" type="array" required>
+      Array of vault records that require direct customer outreach.
+      <Expandable title="vault_updates item fields">
+        <ResponseField name="customer_vault_id" type="string" required>
+          Kicbac Customer Vault ID of the affected customer.
+        </ResponseField>
+        <ResponseField name="billing_id" type="string" required>
+          Billing record ID within the Customer Vault that was flagged.
+        </ResponseField>
+        <ResponseField name="cc_number" type="string" required>
+          Masked card number that requires replacement (e.g., `445343******7432`).
+        </ResponseField>
+        <ResponseField name="cc_exp" type="string" required>
+          Card expiration date on file in `MM/YY` format.
+        </ResponseField>
+        <ResponseField name="first_name" type="string" required>
+          Cardholder's first name.
+        </ResponseField>
+        <ResponseField name="last_name" type="string" required>
+          Cardholder's last name.
+        </ResponseField>
+        <ResponseField name="email" type="string" required>
+          Cardholder's email address — the primary channel for your outreach.
+        </ResponseField>
+        <ResponseField name="phone" type="string">
+          Cardholder's phone number for alternative outreach.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="acu.summary.contactcustomer event"
+{
+  "event_id": "7bbd4af6-4075-4902-af56-9fc59ab71362",
+  "event_type": "acu.summary.contactcustomer",
+  "event_body": {
+    "updated_date": "2022-08-23",
+    "merchant": { "id": 123456, "name": "Test Account" },
+    "cards_checked": {
+      "customer_vault": { "checked": 123, "updated": 2 },
+      "subscriptions": { "checked": 232, "updated": 1 }
+    },
+    "vault_count_updated_contact_customer": 2,
+    "vault_updates": [
+      {
+        "customer_vault_id": "40403043545",
+        "billing_id": "34544356",
+        "cc_number": "445343******7432",
+        "cc_exp": "06/29",
+        "first_name": "Happy",
+        "last_name": "Customer",
+        "email": "frequent@shopper.com",
+        "phone": "5555559999"
+      }
+    ]
+  }
+}
+```

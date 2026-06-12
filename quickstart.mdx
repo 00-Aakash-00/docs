@@ -1,0 +1,26 @@
+---
+title: "Kicbac Quickstart: Pick Your Runtime and Start Charging"
+sidebarTitle: "Quickstart"
+description: "Kicbac handles tokenized payments so your server never touches raw card data. Pick the runtime that matches your stack and get charging in minutes."
+---
+
+Kicbac is a developer payment platform that keeps raw card data off your servers. The browser collects card details through hosted fields, converts them into a short-lived token, and your server uses that token to execute a charge — your backend never sees a card number. Choose the quickstart below that matches your stack to get up and running.
+
+<Tip>
+  Not sure which SDK to use? If your frontend and backend live in the same Next.js project, start with the Next.js quickstart. For separate frontends and backends, pair the React package with the Node or Python SDK.
+</Tip>
+
+<CardGroup cols={2}>
+  <Card title="Next.js" icon="rocket" href="/quickstarts/nextjs">
+    Pair a hosted payment form with an App Router charge route in a single Next.js app.
+  </Card>
+  <Card title="React" icon="react" href="/quickstarts/react">
+    Drop hosted payment fields into any React app and point them at your own backend.
+  </Card>
+  <Card title="Node.js" icon="server" href="/quickstarts/node">
+    Charge payment tokens server-side from any Node 20+ runtime, worker, or service.
+  </Card>
+  <Card title="Python" icon="python" href="/quickstarts/python">
+    Run sync or async payment charges from any Python 3.10+ server or script.
+  </Card>
+</CardGroup>

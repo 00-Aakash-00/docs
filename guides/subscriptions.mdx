@@ -1,0 +1,149 @@
+---
+title: "Set Up Recurring Billing Plans and Subscriptions with Kicbac"
+sidebarTitle: "Subscriptions"
+description: "Create reusable billing plans and link Customer Vault records to start automated recurring charges on a fully customizable schedule."
+---
+
+Kicbac's recurring billing system is built around two cooperating primitives: **plans** and **subscriptions**. A plan defines the billing schedule — amount, frequency, and number of payments — and can be reused across as many customers as you like. A subscription links a plan to a stored customer (via the Customer Vault) and sets the date on which the first charge fires. Once a subscription is active, Kicbac handles every subsequent charge automatically; you don't poll or re-submit.
+
+## Create a Plan
+
+Call `kicbac.plans.create()` to register a reusable billing plan. Supply a stable `planId` that you'll reference when creating subscriptions. Set `payments` to `0` to keep billing indefinitely — Kicbac will keep charging on the defined schedule until you cancel the subscription.
+
+<Note>
+  Plan deletion is a merchant-control-panel action and is not available as an SDK method. To remove a plan, log in to the Kicbac merchant dashboard.
+</Note>
+
+<CodeGroup>
+
+```ts Node.js
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const plan = await kicbac.plans.create({
+  planId: "monthly-pro",
+  name: "Monthly Pro",
+  amount: "29.00",
+  payments: 0,         // 0 = indefinite recurring billing
+  monthFrequency: 1,   // charge every 1 month
+  dayOfMonth: 1        // charge on the 1st of each month
+});
+```
+
+```python Python
+from kicbac import Kicbac
+
+client = Kicbac()
+
+plan = client.plans.create(
+    "monthly-pro",
+    name="Monthly Pro",
+    amount="29.00",
+    payments=0,           # 0 = indefinite recurring billing
+    month_frequency=1,    # charge every 1 month
+    day_of_month=1,       # charge on the 1st of each month
+)
+```
+
+</CodeGroup>
+
+<ParamField body="planId" type="string" required>
+  A unique identifier for this plan. Reference this value when creating subscriptions.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  A human-readable label shown in the merchant dashboard.
+</ParamField>
+
+<ParamField body="amount" type="string" required>
+  The charge amount per billing cycle, formatted as a decimal string (e.g. `"29.00"`).
+</ParamField>
+
+<ParamField body="payments" type="number" required>
+  Total number of payments to collect. Pass `0` for indefinite recurring billing.
+</ParamField>
+
+<ParamField body="monthFrequency" type="number" required>
+  How many months between each charge. Use `1` for monthly, `3` for quarterly, and so on.
+</ParamField>
+
+<ParamField body="dayOfMonth" type="number" required>
+  The day of the month on which each charge fires (1–31).
+</ParamField>
+
+## Create a Subscription
+
+Call `kicbac.subscriptions.create()` to attach a plan to a Customer Vault record and start the billing cycle. Provide the `planId` you created above, the `customerVaultId` for the stored customer, and a `startDate` in `YYYYMMDD` format.
+
+<Tip>
+  Store the returned `subscriptionId` — you'll need it to pause, update, or cancel the subscription later.
+</Tip>
+
+<CodeGroup>
+
+```ts Node.js
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const subscription = await kicbac.subscriptions.create({
+  planId: "monthly-pro",
+  customerVaultId: "123456789",
+  startDate: "20260701"   // YYYYMMDD — first charge fires on this date
+});
+
+if (subscription.ok) {
+  console.log(subscription.subscriptionId);
+}
+```
+
+```python Python
+from kicbac import Kicbac
+
+client = Kicbac()
+
+subscription = client.subscriptions.create(
+    "monthly-pro",
+    customer_vault_id="123456789",
+    start_date="20260701",   # YYYYMMDD - first charge fires on this date
+)
+```
+
+</CodeGroup>
+
+<ParamField body="planId" type="string" required>
+  The ID of the plan to attach to this subscription.
+</ParamField>
+
+<ParamField body="customerVaultId" type="string" required>
+  The Customer Vault record whose stored payment method will be charged.
+</ParamField>
+
+<ParamField body="startDate" type="string" required>
+  The date of the first charge, formatted as `YYYYMMDD`.
+</ParamField>
+
+## Inline Custom Plan
+
+When a billing schedule is unique to a single subscriber — for example, a negotiated deal or a one-off installment plan — you can skip creating a named plan and pass the schedule directly to `kicbac.subscriptions.create()`. Supply a `paymentToken` instead of a `customerVaultId` and include the `plan` object inline.
+
+<Info>
+  Inline plans are ideal for one-off arrangements. If the same schedule applies to multiple customers, create a named plan so you can manage it centrally from the dashboard.
+</Info>
+
+```ts Node.js
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+await kicbac.subscriptions.create({
+  paymentToken: "00000000-000000-000000-000000000000",
+  plan: {
+    amount: "12.00",
+    payments: 6,           // 6 monthly charges, then stops
+    monthFrequency: 1,
+    dayOfMonth: 15
+  }
+});
+```

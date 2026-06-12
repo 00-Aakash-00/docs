@@ -1,0 +1,124 @@
+---
+title: "Subscription Canceled: recurring.subscription.delete"
+sidebarTitle: "Subscription Deleted"
+description: "Fired when a recurring subscription is canceled or removed. Use this event to revoke access, stop reminders, and trigger offboarding workflows."
+---
+
+Kicbac sends the `recurring.subscription.delete` event when a subscription is canceled and permanently removed from your account. This is your signal to revoke any access or entitlements tied to the subscription, stop scheduling future payment reminders, and initiate any offboarding or win-back workflows you have in place. The payload includes the subscription's final state — including plan details and payment counts — so you can record exactly where the subscription stood at the time of cancellation.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+recurring.subscription.delete
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `recurring.subscription.delete` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="features" type="object" required>
+      <Expandable title="features fields">
+        <ResponseField name="is_test_mode" type="boolean" required>
+          `true` when the subscription was deleted in test mode.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="subscription_id" type="string" required>
+      Kicbac's unique identifier for the canceled subscription.
+    </ResponseField>
+
+    <ResponseField name="subscription_type" type="string" required>
+      Payment method type at the time of cancellation. `cc` for card; `ck` for ACH.
+    </ResponseField>
+
+    <ResponseField name="next_charge_date" type="string" required>
+      ISO 8601 date (`YYYY-MM-DD`) that would have been the next charge date before cancellation.
+    </ResponseField>
+
+    <ResponseField name="completed_payments" type="integer" required>
+      Number of payments successfully completed before the subscription was canceled.
+    </ResponseField>
+
+    <ResponseField name="attempted_payments" type="integer" required>
+      Total number of payment attempts made during the subscription's lifetime.
+    </ResponseField>
+
+    <ResponseField name="remaining_payments" type="integer" required>
+      Number of payments that were remaining when the subscription was canceled.
+    </ResponseField>
+
+    <ResponseField name="plan" type="object" required>
+      <Expandable title="plan fields">
+        <ResponseField name="id" type="string" required>
+          Kicbac's unique identifier for the plan that was attached to this subscription.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Human-readable name of the plan.
+        </ResponseField>
+        <ResponseField name="amount" type="string" required>
+          Billing amount per cycle, as a decimal string.
+        </ResponseField>
+        <ResponseField name="payments" type="integer" required>
+          Total number of payments that were configured on the plan.
+        </ResponseField>
+        <ResponseField name="month_frequency" type="integer" required>
+          Months between charges on the plan.
+        </ResponseField>
+        <ResponseField name="day_of_month" type="integer" required>
+          Day of the month charges were collected (1–31).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="recurring.subscription.delete event"
+{
+  "event_id": "e88bfc27-2d42-46a1-8427-65b4a7f11f16",
+  "event_type": "recurring.subscription.delete",
+  "event_body": {
+    "merchant": { "id": "123456", "name": "Test Account" },
+    "features": { "is_test_mode": true },
+    "subscription_id": "12345678",
+    "subscription_type": "cc",
+    "next_charge_date": "2022-02-01",
+    "completed_payments": 0,
+    "attempted_payments": 0,
+    "remaining_payments": 8,
+    "plan": {
+      "id": "1234",
+      "name": "my plan",
+      "amount": "20.00",
+      "payments": 8,
+      "month_frequency": 9,
+      "day_of_month": 10
+    }
+  }
+}
+```

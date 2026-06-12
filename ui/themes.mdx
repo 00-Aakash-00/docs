@@ -1,0 +1,94 @@
+---
+title: "Customize Kicbac Payment UI with Themes and Variables"
+sidebarTitle: "Appearance"
+description: "Pass a createTheme appearance object to KicbacProvider to customize colors, fonts, gradients, and border radii across all Kicbac hosted fields."
+---
+
+Kicbac ships with a polished default appearance, but you can align hosted fields and the payment form with your own brand by passing an `appearance` object to `KicbacProvider`. Build that object using `createTheme` from `@kicbac/themes`, override only the variables that matter to you, and the rest inherit the Kicbac brand defaults automatically.
+
+## Create a theme
+
+Import `createTheme` from `@kicbac/themes` and call it with a `variables` map. Every key is optional — omit any variable to keep the Kicbac default for that token.
+
+```ts title="theme.ts"
+import { createTheme } from "@kicbac/themes";
+
+export const appearance = createTheme({
+  variables: {
+    colorPrimary: "#f04ac4",
+    colorText: "#141442",
+    gradientCta:
+      "linear-gradient(280deg, #f8b345 -25%, #f23fe5 34.64%, #ad4ef8 62.57%, #6dacff 109%)"
+  }
+});
+```
+
+## Available variables
+
+<ParamField body="variables.colorPrimary" type="string">
+  Accent color for interactive elements — field focus rings, the submit button fill, and selected states. Defaults to `#f04ac4`.
+</ParamField>
+
+<ParamField body="variables.colorText" type="string">
+  Primary text color used inside hosted field iframes and form labels. Defaults to `#141442`.
+</ParamField>
+
+<ParamField body="variables.gradientCta" type="string">
+  CSS gradient applied to the submit button background. Provide any valid `linear-gradient` or `radial-gradient` value. Defaults to the Kicbac signature pink-to-blue sweep.
+</ParamField>
+
+## Brand defaults
+
+Kicbac's built-in defaults are designed to look complete without any configuration. Override individual values as needed without worrying about the rest.
+
+| Property | Default |
+|---|---|
+| Font family | Inter |
+| Field border radius | 10px |
+| Card container border radius | 16px |
+| `colorText` | `#141442` (deep indigo) |
+| `colorPrimary` | `#f04ac4` (Kicbac pink) |
+| `gradientCta` | Pink → purple → indigo → blue |
+
+## Pass appearance to KicbacProvider
+
+Pass the object returned by `createTheme` directly to the `appearance` prop of `KicbacProvider`. All `KicbacPaymentForm` and `usePaymentForm` hosted fields nested inside that provider inherit the theme automatically.
+
+```tsx title="Checkout.tsx"
+import { KicbacPaymentForm, KicbacProvider } from "@kicbac/react";
+import { createTheme } from "@kicbac/themes";
+
+const appearance = createTheme({
+  variables: {
+    colorPrimary: "#f04ac4",
+    colorText: "#141442",
+    gradientCta:
+      "linear-gradient(280deg, #f8b345 -25%, #f23fe5 34.64%, #ad4ef8 62.57%, #6dacff 109%)"
+  }
+});
+
+export function Checkout() {
+  return (
+    <KicbacProvider
+      tokenizationKey={import.meta.env.VITE_KICBAC_TOKENIZATION_KEY}
+      appearance={appearance}
+    >
+      <KicbacPaymentForm
+        amount="49.99"
+        endpoint="/api/pay"
+        buttonLabel="Pay securely"
+        onSuccess={(payment) => console.log(payment.transactionId)}
+        onError={(error) => console.error(error.message)}
+      />
+    </KicbacProvider>
+  );
+}
+```
+
+<Tip>
+  Define your `appearance` object outside any React component so it is only created once per module load, not re-created on every render.
+</Tip>
+
+<Note>
+  Theme variables are injected as CSS custom properties into each hosted field iframe. Collect.js applies them to field text, borders, and backgrounds, so your brand styles reach inside the iframe without relaxing any security boundaries.
+</Note>

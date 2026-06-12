@@ -1,0 +1,96 @@
+---
+title: "Accept ACH Bank Transfers with Kicbac Hosted Fields"
+sidebarTitle: "ACH"
+description: "Safely collect routing and account numbers through Kicbac hosted fields, tokenize the data, and charge an ACH bank transfer from your server."
+---
+
+ACH transfers pull funds directly from a customer's bank account, making them a popular low-cost alternative to card payments. Because routing and account numbers are highly sensitive, Kicbac provides hosted input fields that collect this data inside Kicbac-controlled iframes — your page never touches the raw values. After the customer fills in the fields, you call `session.tokenize()` to exchange the data for a short-lived payment token, then send that token to your server to complete the charge.
+
+<Warning>
+  Never collect `checkaccount` or `checkaba` values through your own custom HTML inputs. Doing so puts raw bank credentials in your application and may violate your payment processing agreement. Always use Kicbac hosted fields.
+</Warning>
+
+## Set Up Hosted ACH Fields
+
+Install `@kicbac/js` and call `loadKicbac()` with your tokenization key. Create a field session by mapping `checkname`, `checkaba`, and `checkaccount` to CSS selectors for the empty container elements already in your HTML. When the customer submits the form, call `session.tokenize()` and POST the resulting token to your server.
+
+```ts ach-fields.ts
+import { loadKicbac } from "@kicbac/js";
+
+const kicbac = await loadKicbac(import.meta.env.VITE_KICBAC_TOKENIZATION_KEY);
+if (!kicbac) {
+  throw new Error("Collect.js is only available in the browser.");
+}
+
+const session = kicbac.createFieldSession({
+  fields: {
+    checkname:    { selector: "#check-name",     placeholder: "Jane Doe"   },
+    checkaba:     { selector: "#routing-number", placeholder: "490000018"  },
+    checkaccount: { selector: "#account-number", placeholder: "24413815"   }
+  },
+  onReady:  ()               => console.log("ACH fields ready"),
+  onChange: (_fields, isValid) => console.log({ isValid })
+});
+
+// Call tokenize() on form submit — never store or log response.token
+const response = await session.tokenize();
+
+await fetch("/api/ach", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ token: response.token })
+});
+```
+
+<Tip>
+  Add empty `<div>` elements in your HTML for each selector (`#check-name`, `#routing-number`, `#account-number`). Kicbac injects a sandboxed iframe into each container — you control sizing and layout via CSS on the container element.
+</Tip>
+
+## Charge an ACH Token on Your Server
+
+Once your server receives the payment token, pass it to `kicbac.transactions.sale()` along with the amount and any order metadata. Kicbac submits the ACH debit to the banking network and returns a transaction result.
+
+<CodeGroup>
+
+```ts ach-charge.ts
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const result = await kicbac.transactions.sale({
+  amount: "19.99",
+  paymentToken: "11111111-111111-111111-111111111111", // ACH test token
+  orderId: "ach_order_1001"
+});
+```
+
+```python Python
+from kicbac import Kicbac
+
+client = Kicbac()
+
+result = client.transactions.sale(
+    amount="19.99",
+    payment_token="11111111-111111-111111-111111111111",  # ACH test token
+    order_id="ach_order_1001",
+)
+```
+
+</CodeGroup>
+
+<Note>
+  **Test token:** Use `11111111-111111-111111-111111111111` as the `paymentToken` in test mode to simulate a successful ACH sale without hitting the live banking network. Never use this token in production.
+</Note>
+
+## ACH Settlement Timing
+
+Unlike card transactions, ACH debits do not settle synchronously. After `transactions.sale()` returns, the debit enters the ACH network and typically settles within **1–3 business days**. Listen for webhook events to track the final outcome:
+
+<Info>
+  Subscribe to Kicbac webhook events to handle asynchronous ACH outcomes in your backend. A transaction that initially appears pending will later emit a **settled** or **returned** event once the bank responds. Update your order status only after receiving the settled event — do not fulfil orders solely on the initial `sale()` response.
+</Info>
+
+| Event | Meaning |
+|---|---|
+| `transaction.settled` | Funds have successfully transferred from the customer's bank. |
+| `transaction.returned` | The bank rejected or reversed the transfer (e.g. insufficient funds, closed account). |

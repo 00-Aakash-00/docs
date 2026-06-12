@@ -1,0 +1,133 @@
+---
+title: "ACH Late Return: transaction.check.status.latereturn"
+sidebarTitle: "ACH Late Return"
+description: "Fired when an ACH transaction receives a late return after initial settlement. Use this to reverse credited funds and re-open collection workflows."
+---
+
+Kicbac sends the `transaction.check.status.latereturn` event when a bank issues a return on an ACH transaction that had already completed settlement — meaning funds that appeared to have cleared are now reversed. Late returns are less common than standard returns and typically indicate issues such as unauthorized transactions or processing errors flagged after the normal return window. When you receive this event, you should reverse any fulfilled value associated with the original transaction and pursue collection through alternate means.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+transaction.check.status.latereturn
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `transaction.check.status.latereturn` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="features" type="object" required>
+      <Expandable title="features fields">
+        <ResponseField name="is_test_mode" type="boolean" required>
+          `true` when the transaction was processed in test mode.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="transaction_id" type="string" required>
+      Kicbac's unique identifier for the original ACH transaction that received the late return.
+    </ResponseField>
+
+    <ResponseField name="transaction_type" type="string" required>
+      Payment method type. For ACH transactions this is always `ck`.
+    </ResponseField>
+
+    <ResponseField name="condition" type="string" required>
+      Transaction lifecycle state. For this event the value is `failed`.
+    </ResponseField>
+
+    <ResponseField name="requested_amount" type="string" required>
+      The original amount requested, as a decimal string.
+    </ResponseField>
+
+    <ResponseField name="check" type="object" required>
+      <Expandable title="check fields">
+        <ResponseField name="check_account" type="string" required>
+          Masked bank account number (e.g., `123456****1234`).
+        </ResponseField>
+        <ResponseField name="check_aba" type="string" required>
+          Bank routing (ABA) number.
+        </ResponseField>
+        <ResponseField name="check_name" type="string" required>
+          Name on the bank account.
+        </ResponseField>
+        <ResponseField name="sec_code" type="string" required>
+          NACHA Standard Entry Class code (e.g., `WEB`, `PPD`, `CCD`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="action" type="object" required>
+      <Expandable title="action fields">
+        <ResponseField name="amount" type="string" required>
+          Amount reversed by the late return, as a decimal string.
+        </ResponseField>
+        <ResponseField name="action_type" type="string" required>
+          Type of action performed. For this event the value is `check_late_return`.
+        </ResponseField>
+        <ResponseField name="success" type="string" required>
+          `"1"` indicates the late return was processed successfully by Kicbac.
+        </ResponseField>
+        <ResponseField name="response_text" type="string" required>
+          Human-readable response message (e.g., `Reversed`).
+        </ResponseField>
+        <ResponseField name="response_code" type="string" required>
+          Processor response code. `100` indicates the return was processed.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="transaction.check.status.latereturn event"
+{
+  "event_id": "9b312dfd-3174-4748-9447-d63c8744305a",
+  "event_type": "transaction.check.status.latereturn",
+  "event_body": {
+    "merchant": { "id": "1234", "name": "Test Account" },
+    "features": { "is_test_mode": true },
+    "transaction_id": "1234560000",
+    "transaction_type": "ck",
+    "condition": "failed",
+    "requested_amount": "54.04",
+    "check": {
+      "check_account": "123456****1234",
+      "check_aba": "123456789",
+      "check_name": "Fake Person",
+      "sec_code": "WEB"
+    },
+    "action": {
+      "amount": "54.04",
+      "action_type": "check_late_return",
+      "success": "1",
+      "response_text": "Reversed",
+      "response_code": "100"
+    }
+  }
+}
+```

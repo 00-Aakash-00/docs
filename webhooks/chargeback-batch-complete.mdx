@@ -1,0 +1,113 @@
+---
+title: "Chargeback Batch Complete: chargeback.batch.complete"
+sidebarTitle: "Chargeback Batch"
+description: "Fired when a chargeback reporting batch finishes processing. Use this event to log disputes, notify your team, and begin the response process promptly."
+---
+
+Kicbac sends the `chargeback.batch.complete` event when your processor delivers a completed batch of chargeback notifications. Each chargeback in the batch represents a dispute filed by a cardholder against one of your transactions. Responding promptly to chargebacks is critical — most processors impose strict deadlines for submitting evidence. Use this event to log each dispute, calculate your chargeback rate, alert the appropriate team members, and kick off your response workflow before the window closes.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+chargeback.batch.complete
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `chargeback.batch.complete` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="processor" type="object" required>
+      <Expandable title="processor fields">
+        <ResponseField name="id" type="string" required>
+          Identifier of the processor that reported these chargebacks.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Human-readable name of the processor.
+        </ResponseField>
+        <ResponseField name="type" type="string" required>
+          Processor type (e.g., `cc`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="count" type="integer" required>
+      Total number of chargebacks in this batch.
+    </ResponseField>
+
+    <ResponseField name="chargeback_amount" type="string" required>
+      Combined dollar value of all chargebacks in this batch, as a decimal string.
+    </ResponseField>
+
+    <ResponseField name="chargebacks" type="array" required>
+      Array of individual chargeback objects included in this batch.
+      <Expandable title="chargeback item fields">
+        <ResponseField name="id" type="string" required>
+          Unique identifier for this chargeback record.
+        </ResponseField>
+        <ResponseField name="date" type="string" required>
+          Date the chargeback was filed (e.g., `3/29/2020`).
+        </ResponseField>
+        <ResponseField name="customer_name" type="string" required>
+          Name of the cardholder who filed the dispute.
+        </ResponseField>
+        <ResponseField name="cc_number" type="string" required>
+          Masked card number associated with the dispute (e.g., `411111******1111`).
+        </ResponseField>
+        <ResponseField name="amount" type="string" required>
+          Dollar amount disputed, as a decimal string.
+        </ResponseField>
+        <ResponseField name="reason" type="string" required>
+          Chargeback reason code and description (e.g., `101: Introductory chargeback`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="chargeback.batch.complete event"
+{
+  "event_id": "d5b08691-cf24-41a4-9a5f-af8a1f5e2a13",
+  "event_type": "chargeback.batch.complete",
+  "event_body": {
+    "merchant": { "id": "123456", "name": "Test Account" },
+    "processor": { "id": "ccprocessor", "name": "CC Processor", "type": "cc" },
+    "count": 2,
+    "chargeback_amount": "11.11",
+    "chargebacks": [
+      {
+        "id": "1234567890",
+        "date": "3/29/2020",
+        "customer_name": "Someone Smith",
+        "cc_number": "411111******1111",
+        "amount": "11.11",
+        "reason": "101: Introductory chargeback"
+      }
+    ]
+  }
+}
+```

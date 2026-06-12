@@ -1,0 +1,150 @@
+---
+title: "Save and Reuse Payment Cards with Kicbac Customer Vault"
+sidebarTitle: "Save Cards"
+description: "Vault a tokenized card under a customerVaultId, run a customer-initiated charge, and follow up with merchant-initiated transactions."
+---
+
+Kicbac's Customer Vault stores a tokenized payment method server-side and returns a `customerVaultId` you can reference for future charges. This lets you offer one-click payments, run scheduled billing, and execute merchant-initiated transactions (MITs) without ever touching raw card data again. The sections below cover the full lifecycle: creating a vault record, running the initial customer-initiated transaction (CIT), and executing follow-up MIT charges.
+
+<Warning>
+  Always use the gateway `transactionId` from the initial customer-initiated payment when supplying `initialTransactionId` on MIT charges. Never fabricate or substitute a transaction ID — card networks use this value to validate stored-credential chains, and an invalid ID may cause declines or compliance violations.
+</Warning>
+
+## Create a vault record
+
+Call `kicbac.customers.create()` with the `paymentToken` produced by the hosted fields. The gateway encrypts the card details, stores them, and returns a `customerVaultId` you should persist in your database alongside the customer record.
+
+<CodeGroup>
+
+```ts Node — vault.ts
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const vault = await kicbac.customers.create({
+  paymentToken: "00000000-000000-000000-000000000000",
+  billing: {
+    firstName: "Test",
+    lastName: "Customer",
+    email: "customer@example.com"
+  }
+});
+
+if (!vault.ok) {
+  throw new Error(vault.message);
+}
+
+console.log(vault.customerVaultId);
+```
+
+```python Python — vault.py
+from kicbac import Kicbac
+
+client = Kicbac()
+
+vault = client.customers.create(
+    payment_token="00000000-000000-000000-000000000000",
+    billing={
+        "first_name": "Test",
+        "last_name": "Customer",
+        "email": "customer@example.com",
+    },
+)
+
+if not vault.ok:
+    raise RuntimeError(vault.response_text)
+
+print(vault.customer_vault_id)
+```
+
+</CodeGroup>
+
+## Run the initial customer-initiated transaction
+
+The first charge against a stored payment method must be customer-initiated — the customer is present and actively authorizing the payment. Set `initiatedBy` to `"customer"` and `storedCredentialIndicator` to `"stored"` to tell the card network you are establishing a stored-credential agreement.
+
+```ts Node — initial-cit.ts
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const initial = await kicbac.transactions.sale({
+  amount: "49.99",
+  paymentToken: "00000000-000000-000000-000000000000",
+  vault: "add",
+  initiatedBy: "customer",
+  storedCredentialIndicator: "stored"
+});
+
+if (!initial.ok) {
+  throw new Error(initial.message);
+}
+
+// Persist initial.transactionId — you need it for every follow-up MIT charge.
+console.log(initial.transactionId);
+```
+
+<Note>
+  Store `initial.transactionId` in your database immediately after a successful CIT. This gateway transaction ID anchors the stored-credential chain for all subsequent merchant-initiated charges on the same card.
+</Note>
+
+## Run a follow-up merchant-initiated charge
+
+Once the stored-credential chain is established, you can charge the vaulted card without the customer being present. Set `initiatedBy` to `"merchant"`, `storedCredentialIndicator` to `"used"`, and supply the `initialTransactionId` from the CIT above.
+
+<CodeGroup>
+
+```ts Node — mit-charge.ts
+import Kicbac from "kicbac";
+
+const kicbac = new Kicbac();
+
+const followUp = await kicbac.customers.charge({
+  customerVaultId: "123456789",
+  amount: "9.99",
+  initiatedBy: "merchant",
+  storedCredentialIndicator: "used",
+  initialTransactionId: initial.transactionId
+});
+
+if (!followUp.ok) {
+  throw new Error(followUp.message);
+}
+
+console.log(followUp.transactionId);
+```
+
+```python Python — mit-charge.py
+from kicbac import Kicbac
+
+client = Kicbac()
+
+follow_up = client.customers.charge(
+    customer_vault_id="123456789",
+    amount="9.99",
+    initiated_by="merchant",
+    stored_credential_indicator="used",
+    initial_transaction_id=initial_transaction_id,
+)
+
+if not follow_up.ok:
+    raise RuntimeError(follow_up.message)
+
+print(follow_up.transaction_id)
+```
+
+</CodeGroup>
+
+## Field reference
+
+<ParamField body="initiatedBy" type='"customer" | "merchant"' required>
+  Identifies who triggered the transaction. Use `"customer"` when the cardholder is present and actively authorizing. Use `"merchant"` for all background or scheduled charges against a stored credential.
+</ParamField>
+
+<ParamField body="storedCredentialIndicator" type='"stored" | "used"' required>
+  Marks the role of this transaction in the stored-credential lifecycle. Use `"stored"` on the first CIT to record the agreement; use `"used"` on every subsequent MIT.
+</ParamField>
+
+<ParamField body="initialTransactionId" type="string">
+  The gateway `transactionId` from the original CIT. Required for all MIT charges. Card networks use this value to trace the stored-credential chain.
+</ParamField>

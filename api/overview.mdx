@@ -1,0 +1,138 @@
+---
+title: "Kicbac API Overview: Endpoints, Auth, and Responses"
+sidebarTitle: "Overview"
+description: "Covers both gateway endpoints, form-encoded request format, the response=1/2/3 model, security_key authentication, and AVS and CVV response codes."
+---
+
+Kicbac exposes two HTTP endpoints for payment processing and reporting. All requests use `application/x-www-form-urlencoded` encoding — there is no JSON body. Server-side calls authenticate with a `security_key`; browser code never touches the security key and instead sends a short-lived `payment_token` produced by the Collect.js tokenization library.
+
+## Endpoints
+
+`POST /api/transact.php` handles every write operation: sales, authorizations, captures, voids, refunds, Customer Vault storage, and recurring billing. `POST /api/query.php` handles read operations — transaction lookups and reporting queries that return XML.
+
+| Endpoint | Purpose | Returns |
+|---|---|---|
+| `POST /api/transact.php` | Sales, auths, captures, voids, refunds, Customer Vault, recurring | Form-encoded response |
+| `POST /api/query.php` | Transaction lookups, reporting | XML |
+
+<Warning>
+  `transact.php` POSTs are **not idempotent**. Never auto-retry a request after it may have reached the gateway — a network timeout does not mean the charge failed. Use `dup_seconds` for gateway-level duplicate detection instead (see below).
+</Warning>
+
+### Duplicate detection
+
+Pass `dup_seconds=<n>` on any `transact.php` request. The gateway will reject a second request with the same card, amount, and `orderId` that arrives within that window, returning `response=3` with `response_code=430`. This is the only safe way to guard against duplicate charges.
+
+## Authentication
+
+| Context | Credential | Environment variable |
+|---|---|---|
+| Server-side SDK / direct POST | `security_key` | `KICBAC_SECURITY_KEY` |
+| Browser tokenization (Collect.js) | Tokenization key | `NEXT_PUBLIC_KICBAC_TOKENIZATION_KEY` |
+
+Your `security_key` must never appear in browser code or client-side bundles. The Collect.js tokenization key is safe to expose — it can only produce short-lived `payment_token` values; it cannot authorize charges.
+
+## Response model
+
+The gateway almost always returns HTTP 200, even for declines and errors. Check the `response` field in the body to determine outcome.
+
+<ResponseField name="response=1" type="approved">
+  The transaction was approved. The SDKs surface this as `ok: true` (Node) or `result.ok == True` (Python).
+</ResponseField>
+
+<ResponseField name="response=2" type="declined">
+  The card or processor declined the transaction. The SDKs return `ok: false` / `result.ok == False` — they do **not** throw an exception for declines. Inspect `response_code` and `message` to present a reason to the customer.
+</ResponseField>
+
+<ResponseField name="response=3" type="error">
+  A gateway or processor error occurred. The SDKs throw a typed exception (`GatewayError` in Node, `APIError` in Python). Never treat a `response=3` as a confirmed failure — the charge state is unknown. Do not auto-retry.
+</ResponseField>
+
+### Result codes
+
+The `response_code` field gives a machine-readable reason within each `response` category.
+
+| Code | Text | Response |
+|---|---|---|
+| 100 | Transaction was approved. | 1 — approved |
+| 200 | Transaction was declined by processor. | 2 — declined |
+| 201 | Do not honor. | 2 — declined |
+| 202 | Insufficient funds. | 2 — declined |
+| 203 | Over limit. | 2 — declined |
+| 204 | Transaction not allowed. | 2 — declined |
+| 220 | Incorrect payment information. | 2 — declined |
+| 221 | No such card issuer. | 2 — declined |
+| 222 | No card number on file with issuer. | 2 — declined |
+| 223 | Expired card. | 2 — declined |
+| 224 | Invalid expiration date. | 2 — declined |
+| 225 | Invalid card security code. | 2 — declined |
+| 226 | Invalid PIN. | 2 — declined |
+| 240 | Call issuer for further information. | 2 — declined |
+| 250 | Pick up card. | 2 — declined |
+| 251 | Lost card. | 2 — declined |
+| 252 | Stolen card. | 2 — declined |
+| 253 | Fraudulent card. | 2 — declined |
+| 260 | Declined with further instructions available. | 2 — declined |
+| 261 | Declined — stop all recurring payments. | 2 — declined |
+| 262 | Declined — stop this recurring program. | 2 — declined |
+| 263 | Declined — update cardholder data available. | 2 — declined |
+| 264 | Declined — retry in a few days. | 2 — declined |
+| 300 | Transaction was rejected by gateway. | 3 — error |
+| 301 | Rate limit exceeded. | 3 — error |
+| 400 | Transaction error returned by processor. | 3 — error |
+| 410 | Invalid merchant configuration. | 3 — error |
+| 411 | Merchant account is inactive. | 3 — error |
+| 420 | Communication error. | 3 — error |
+| 421 | Communication error with issuer. | 3 — error |
+| 430 | Duplicate transaction at processor. | 3 — error |
+| 440 | Processor format error. | 3 — error |
+| 441 | Invalid transaction information. | 3 — error |
+| 460 | Processor feature not available. | 3 — error |
+| 461 | Unsupported card type. | 3 — error |
+
+## AVS codes
+
+Address Verification Service (AVS) codes appear in the `avs_response` field of the `transact.php` response. Use them to build fraud rules — for example, declining transactions where neither street nor ZIP matched.
+
+| Code | Meaning |
+|---|---|
+| X | Exact match, 9-character numeric ZIP |
+| Y | Exact match, 5-character numeric ZIP |
+| D | Exact match, 5-character numeric ZIP |
+| M | Exact match, 5-character numeric ZIP |
+| 2 | Exact match, 5-character numeric ZIP, customer name |
+| 6 | Exact match, 5-character numeric ZIP, customer name |
+| A | Address match only |
+| B | Address match only |
+| 3 | Address and customer name match only |
+| 7 | Address and customer name match only |
+| W | 9-character numeric ZIP match only |
+| Z | 5-character ZIP match only |
+| P | 5-character ZIP match only |
+| L | 5-character ZIP match only |
+| 1 | 5-character ZIP and customer name match only |
+| 5 | 5-character ZIP and customer name match only |
+| N | No address or ZIP match |
+| C | No address or ZIP match |
+| 4 | No address or ZIP match, customer name |
+| 8 | No address or ZIP match, customer name |
+| U | Address information unavailable |
+| G | Non-U.S. issuer does not participate |
+| I | Non-U.S. issuer does not participate |
+| R | Issuer system unavailable — retry |
+| E | Not a mail/phone order |
+| S | Service not supported |
+| 0 | AVS not available |
+| O | AVS not available |
+
+## CVV codes
+
+CVV verification codes appear in the `cvv_response` field. A `response=1` approval with `cvv_response=N` means the charge was approved but the CVV did not match — your fraud rules should decide whether to void that transaction.
+
+| Code | Meaning |
+|---|---|
+| M | CVV2/CVC2 match |
+| N | CVV2/CVC2 no match |
+| P | Not processed |
+| S | Merchant has indicated that CVV2/CVC2 is not present on card |
+| U | Issuer is not certified and/or has not provided Visa encryption keys |

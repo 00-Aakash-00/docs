@@ -1,0 +1,146 @@
+---
+title: "ACH Transaction Settled: transaction.check.status.settle"
+sidebarTitle: "ACH Settled"
+description: "Fired when an ACH check transaction fully settles. Use this event to confirm payment receipt and update your records with the final settled status."
+---
+
+Kicbac sends the `transaction.check.status.settle` event when an ACH (eCheck) transaction completes the settlement process and moves to `complete` status. Because ACH transactions settle asynchronously — often one to three business days after initiation — this event is the most reliable signal that funds have transferred and you can safely mark the payment as received.
+
+<Note>
+  Always verify the webhook signature by calling `constructEvent` with the raw request body and the `X-Webhook-Signature` header before you read or act on any payload data. Skipping signature verification exposes your endpoint to spoofed events.
+</Note>
+
+## Event type
+
+```
+transaction.check.status.settle
+```
+
+## Payload fields
+
+<ResponseField name="event_id" type="string" required>
+  Unique UUID identifying this specific webhook delivery. Use it to deduplicate retries.
+</ResponseField>
+
+<ResponseField name="event_type" type="string" required>
+  Always `transaction.check.status.settle` for this event.
+</ResponseField>
+
+<ResponseField name="event_body" type="object" required>
+  <Expandable title="event_body fields">
+    <ResponseField name="merchant" type="object" required>
+      <Expandable title="merchant fields">
+        <ResponseField name="id" type="string" required>
+          Your Kicbac merchant account ID.
+        </ResponseField>
+        <ResponseField name="name" type="string" required>
+          Display name of your merchant account.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="features" type="object" required>
+      <Expandable title="features fields">
+        <ResponseField name="is_test_mode" type="boolean" required>
+          `true` when the transaction was processed in test mode. Verify this flag before crediting real funds.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="transaction_id" type="string" required>
+      Kicbac's unique identifier for the ACH transaction.
+    </ResponseField>
+
+    <ResponseField name="transaction_type" type="string" required>
+      Payment method type. For ACH transactions this is always `ck`.
+    </ResponseField>
+
+    <ResponseField name="condition" type="string" required>
+      Transaction lifecycle state. For this event the value is always `complete`.
+    </ResponseField>
+
+    <ResponseField name="processor_id" type="string" required>
+      Identifier of the ACH processor that handled the transaction.
+    </ResponseField>
+
+    <ResponseField name="requested_amount" type="string" required>
+      The amount that was requested, as a decimal string (e.g., `"54.04"`).
+    </ResponseField>
+
+    <ResponseField name="check" type="object" required>
+      <Expandable title="check fields">
+        <ResponseField name="check_account" type="string" required>
+          Masked bank account number (e.g., `123456****1234`).
+        </ResponseField>
+        <ResponseField name="check_aba" type="string" required>
+          Bank routing (ABA) number.
+        </ResponseField>
+        <ResponseField name="check_name" type="string" required>
+          Name on the bank account.
+        </ResponseField>
+        <ResponseField name="account_holder_type" type="string" required>
+          Whether the account belongs to a `personal` or `business` holder.
+        </ResponseField>
+        <ResponseField name="account_type" type="string" required>
+          Account type: `checking` or `savings`.
+        </ResponseField>
+        <ResponseField name="sec_code" type="string" required>
+          NACHA Standard Entry Class code (e.g., `WEB`, `PPD`, `CCD`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="action" type="object" required>
+      <Expandable title="action fields">
+        <ResponseField name="amount" type="string" required>
+          Amount settled, as a decimal string.
+        </ResponseField>
+        <ResponseField name="action_type" type="string" required>
+          Type of action performed. For this event the value is `settle`.
+        </ResponseField>
+        <ResponseField name="success" type="string" required>
+          `"1"` indicates the settlement action succeeded.
+        </ResponseField>
+        <ResponseField name="response_text" type="string" required>
+          Human-readable response message (e.g., `Paid`).
+        </ResponseField>
+        <ResponseField name="response_code" type="string" required>
+          Processor response code. `100` indicates success.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example payload
+
+```json title="transaction.check.status.settle event"
+{
+  "event_id": "9b312dfd-3174-4748-9447-d63c8744305a",
+  "event_type": "transaction.check.status.settle",
+  "event_body": {
+    "merchant": { "id": "1234", "name": "Test Account" },
+    "features": { "is_test_mode": true },
+    "transaction_id": "1234560000",
+    "transaction_type": "ck",
+    "condition": "complete",
+    "processor_id": "ckprocessora",
+    "requested_amount": "54.04",
+    "check": {
+      "check_account": "123456****1234",
+      "check_aba": "123456789",
+      "check_name": "Fake Person",
+      "account_holder_type": "personal",
+      "account_type": "checking",
+      "sec_code": "WEB"
+    },
+    "action": {
+      "amount": "54.04",
+      "action_type": "settle",
+      "success": "1",
+      "response_text": "Paid",
+      "response_code": "100"
+    }
+  }
+}
+```

@@ -1,0 +1,85 @@
+---
+title: "Error Handling: Declines, Gateway Errors, and Retries"
+sidebarTitle: "Error Handling"
+description: "Distinguish Kicbac declines from gateway errors and timeouts. Covers Node and Python typed exceptions, retry safety, and dup_seconds for deduplication."
+---
+
+Kicbac SDKs separate three distinct outcomes: an **approved** transaction, a **declined** transaction, and an **exceptional failure** (gateway error or transport problem). Handle each case differently — a decline is a normal business outcome, not an exception.
+
+## Response types
+
+| Type | What it means | How to detect it |
+| --- | --- | --- |
+| **Approved** | Transaction succeeded | `result.ok === true` (Node) / `result.ok` (Python) |
+| **Declined** | Issuer or gateway rejected the payment | `result.ok === false` with a `response_code` |
+| **Error** | Transport failure or gateway exception | Thrown as `GatewayError` / `TimeoutError` (Node) or `APIError` / `APITimeoutError` (Python) |
+
+## Node
+
+```ts errors.ts
+import Kicbac, { GatewayError, TimeoutError } from "kicbac";
+
+const kicbac = new Kicbac();
+
+try {
+  const result = await kicbac.transactions.sale({
+    amount: "0.99",
+    paymentToken: "00000000-000000-000000-000000000000"
+  });
+
+  if (!result.ok) {
+    // Declined — a normal business outcome, not an exception.
+    console.log("declined", result.code, result.message);
+    return;
+  }
+
+  console.log("approved", result.transactionId);
+} catch (error) {
+  if (error instanceof GatewayError) {
+    // The gateway returned an error response.
+    console.error("gateway error", error.responseCode);
+  } else if (error instanceof TimeoutError) {
+    // The request timed out before a response was received.
+    console.error("timeout — check retry safety before retrying");
+  }
+  throw error;
+}
+```
+
+## Python
+
+```python errors.py
+from kicbac import Kicbac
+from kicbac.errors import APIError, APITimeoutError
+
+client = Kicbac()
+
+try:
+    result = client.transactions.sale(
+        amount="0.99",
+        payment_token="00000000-000000-000000-000000000000",
+    )
+    if not result.ok:
+        # Declined — a normal business outcome, not an exception.
+        print("declined", result.response_code, result.message)
+    else:
+        print("approved", result.transaction_id)
+except APIError as error:
+    # The gateway returned an error response.
+    print("gateway error", error.response_code)
+    raise
+except APITimeoutError:
+    # The request timed out before a response was received.
+    print("timeout — check retry safety before retrying")
+    raise
+```
+
+## Retry policy
+
+Not all failed calls are safe to retry. Whether a gateway operation was created determines retry safety:
+
+- **Query calls** (read-only) are always safe to retry. The SDK may retry these automatically.
+- **Transaction submission calls** are **not safe to blindly retry** once the request may have reached the gateway. If the connection dropped after the gateway received the request, retrying could create a duplicate charge.
+- A failure that occurs **before the request is sent** — such as a connection refused error — is safe to retry because no gateway operation was created.
+
+Use the `dup_seconds` parameter for gateway-level duplicate detection instead of client-side blind retries. When `dup_seconds` is set, the gateway rejects a second identical transaction submitted within that window, giving you a safe idempotency mechanism for charge submissions.
